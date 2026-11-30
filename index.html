@@ -1778,9 +1778,10 @@ function attPay(k,m){const e=byKey(k);if(!e)return null;const r=payRowFor(e,m);c
   if(pr)for(const f of ['basic','allow','bonus','deduct','adv'])if(pr[f]!==''&&pr[f]!=null)r[f]=num(pr[f]);
   const c=payCalc(r);return{...r,...c,rate:num(r.basic)/30/8*1.25}}
 /* payable days if the worker stops on day `until` (final settlement): days 1..until minus absent/unpaid/empty */
-function attDaysUntil(k,m,until){let bad=0;for(let d=1;d<=until;d++){const [v]=attCell(k,m,d);if(!v||v==='A'||v==='U')bad++}return Math.max(0,Math.min(30,until)-bad)}
+function attDaysUntil(k,m,until){return attRange(k,m,1,until).days}
 /* days and OT worked in [from..to] of month m */
-function attRange(k,m,from,to){let bad=0,ot=0;for(let d=from;d<=to;d++){const [v]=attCell(k,m,d);if(!v||v==='A'||v==='U')bad++;ot+=dayHours(k,m,d)[1]}return{days:Math.max(0,Math.min(30,to-from+1)-bad),ot:Math.round(ot*10)/10}}
+function attRange(k,m,from,to){const e=byKey(k);let bad=0,ot=0,out=0,wk=0;for(let d=from;d<=to;d++){const [v,auto]=attCell(k,m,d);if(svcOut(e,m,d)&&(!v||auto)){out++;continue}if(!v||v==='A'||v==='U')bad++;if(v==='P'&&!isFri(m,d))wk++;ot+=dayHours(k,m,d)[1]}
+  const len=to-from+1;return{days:svcDays(Math.min(30,len),out,len-out,bad,wk),ot:Math.round(ot*10)/10}}
 function salDesc(c){const dd=num(c.salDays),ot=num(c.salOT),mn=c.salM?new Date(+c.salM.slice(0,4),+c.salM.slice(5,7)-1,1).toLocaleDateString('en-GB',{month:'long',year:'numeric'}):'';
   const rng=c.salF&&c.salU?' from '+dmy(c.salF)+' to '+dmy(c.salU):c.salF?' from '+dmy(c.salF):c.salU?' up to '+dmy(c.salU):'';
   return (rng?'Salary entitlement for '+hfmt(dd)+' days worked'+rng:'Salary for '+mn+' · '+hfmt(dd)+' days')+(ot?' + '+hfmt(ot)+' OT hours':'')}
@@ -2349,10 +2350,17 @@ function attSum(k,m){const doc=attDoc(m);if(!doc||!Object.keys(doc.rows).length)
 function attList(){const f=S.af,q=f.q.trim().toLowerCase();const bk=f.book?new Set(bookKeys()):null;return jobGroups(active().filter(e=>wtOk(e)&&(!bk||bk.has(e._k))&&mIn(f.cat,rcat(e))&&(!q||[e.name,e.empId,e.designation].join(' ').toLowerCase().includes(q)))).flatMap(g=>g[2])}
 /* days that already passed (today excluded) - an empty one counts as absent */
 const attPastDays=m=>{const cur=TODAY.slice(0,7);return m<cur?monDays(m):m===cur?(+TODAY.slice(8))-1:0};
-function attRowTot(k,m){const doc=attDoc(m),n=monDays(m),past=attPastDays(m),c={P:0,A:0,O:0,L:0,S:0,U:0,sun:0,hrs:0,otT:0,none:0};
-  for(let d=1;d<=n;d++){const [v]=attCell(k,m,d);if(v)c[v]++;else if(d<=past)c.none++;if(v==='P'&&isFri(m,d))c.sun++;const [w,o]=dayHours(k,m,d);c.hrs+=w;c.otT+=o}
+/* day d of month m is before the joining date or after the last day (out of service) */
+const ISO_D=/^\d{4}-\d{2}-\d{2}$/;
+function svcOut(e,m,d){if(!e)return false;const ds=dstr(m,d),j=ISO_D.test(e.joinDate||'')?e.joinDate:'',l=ISO_D.test(e.lastDay||'')?e.lastDay:'';
+  return !!((j&&ds<j)||(l&&(!j||l>=j)&&ds>l))}
+/* out-of-service days are deducted from the 30 (Sundays too); a day with a manual mark is never skipped.
+   when part of the month is out of service, pay never exceeds the calendar days in service and never drops below days worked */
+function svcDays(base,out,inSvc,bad,worked){if(!out)return Math.max(0,Math.min(30,base-bad));return Math.max(0,Math.min(30,Math.min(30-out,inSvc)-bad),Math.min(30,worked))}
+function attRowTot(k,m){const doc=attDoc(m),n=monDays(m),past=attPastDays(m),e=byKey(k),c={P:0,A:0,O:0,L:0,S:0,U:0,sun:0,hrs:0,otT:0,none:0,out:0};
+  for(let d=1;d<=n;d++){const [v,auto]=attCell(k,m,d);if(svcOut(e,m,d)&&(!v||auto)){c.out++;continue}if(v)c[v]=(c[v]||0)+1;else if(d<=past)c.none++;if(v==='P'&&isFri(m,d))c.sun++;const [w,o]=dayHours(k,m,d);c.hrs+=w;c.otT+=o}
   c.hrs=Math.round(c.hrs*10)/10;c.otT=Math.round(c.otT*10)/10;const ot=doc&&doc.rows[k]?num(doc.rows[k].ot):0;
-  return{...c,P:c.P-c.sun,ot,otAll:Math.round((ot+c.otT)*10)/10,pay:Math.max(0,Math.min(30,30-c.A-c.U-c.none))}}
+  return{...c,P:c.P-c.sun,ot,otAll:Math.round((ot+c.otT)*10)/10,pay:svcDays(30,c.out,n-c.out,c.A+c.U+c.none,c.P-c.sun)}}
 function attTotCells(k,m){const t=attRowTot(k,m);return '<td class="at-t ok">'+t.P+'</td><td class="at-t sun">'+t.sun+'</td><td class="at-t bad">'+t.A+'</td><td class="at-t">'+(t.L+t.S)+'</td><td class="at-t pur">'+t.U+'</td><td class="at-t">'+hfmt(t.hrs)+'</td><td class="at-t sun">'+hfmt(t.otT)+'</td><td class="at-pay">'+t.pay+'</td>'}
 function cellHtml(k,m,d){const [c,auto]=attCell(k,m,d);const t=c?acode(c)[2]:'';const tm=attTime(k,m,d);let x='';
   if(c==='P'&&tm){const [,o]=dayHours(k,m,d);x='<b dir="ltr" class="at-ot-b'+(o>0?' on':'')+'" title="'+esc(tm.i+' – '+tm.o)+'">'+(o>0?'+'+hfmt(o):'⏱')+'</b>'}

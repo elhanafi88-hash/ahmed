@@ -1775,9 +1775,7 @@ function raiseIn(k,month){const e=byKey(k);return e?(e.raises||[]).filter(r=>(r.
 function bonusIn(k,month){return S.bonuses.filter(b=>b.empKey===k&&(b.date||'').startsWith(month)).reduce((s,b)=>s+num(b.amount),0)}
 function payRowFor(e,month){const at=attSum(e._k,month);return{name:e.name,empId:e.empId||'',designation:e.designation||'',basic:num(e.basic),allow:allowOf(e),days:at?at.pay:30,otH:at?at.ot:0,bonus:bonusIn(e._k,month),deduct:warnIn(e._k,month),adv:advIn(e._k,month)}}
 function attPay(k,m){const e=byKey(k);if(!e)return null;const r=payRowFor(e,m);const pr=S.payroll[m]&&S.payroll[m].rows&&S.payroll[m].rows[k];
-  /* a draft payroll made before the salary was entered holds basic/allowances of 0: keep the worker's own figures then */
-  const locked=S.payroll[m]&&S.payroll[m].locked;
-  if(pr)for(const f of ['basic','allow','bonus','deduct','adv'])if(pr[f]!==''&&pr[f]!=null&&(locked||num(pr[f])||(f!=='basic'&&f!=='allow')))r[f]=num(pr[f]);
+  if(pr)for(const f of ['basic','allow','bonus','deduct','adv'])if(pr[f]!==''&&pr[f]!=null)r[f]=num(pr[f]);
   const c=payCalc(r);return{...r,...c,rate:num(r.basic)/30/8*1.25}}
 /* payable days if the worker stops on day `until` (final settlement): days 1..until minus absent/unpaid/empty */
 function attDaysUntil(k,m,until){return attRange(k,m,1,until).days}

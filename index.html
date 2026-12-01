@@ -1152,6 +1152,8 @@ const FORM=[
 ];
 const FIELD_KEYS=FORM.flatMap(g=>g[1].map(f=>f[0]));
 const NUMK=new Set(['basic','housing','transport','otherAllow']);
+/* توزيع إجمالي الراتب في فورم العامل (نسب مئوية) — الأخرى = الباقي */
+const SAL_SPLIT={basic:60,housing:20,transport:10};
 const FIELD_LABEL=k=>{for(const g of FORM)for(const f of g[1])if(f[0]===k)return L(f[1]);return k};
 function openForm(k){const e=k?byKey(k):{status:'Working',visaType:'Employment Visa',visaStatus:'New Visa Applied',location:'Factory',company:'Metaplex Steel'};if(!e)return;
   const input=([key,label,type,req])=>{const val=e[key]||'';const id='f_'+key;let c;
@@ -1173,7 +1175,12 @@ function openForm(k){const e=k?byKey(k):{status:'Working',visaType:'Employment V
   modal('<form id="empform" class="mbox"><div class="m-h"><h3>'+(k?_('تعديل بيانات العامل','Edit worker'):_('إضافة عامل جديد','Add a new worker'))+'</h3><span class="sp"></span><button type="button" class="btn sm" data-act="mclose">✕</button></div><div class="m-b">'+up+
    FORM.map(([g,fs])=>'<fieldset><legend>'+L(g)+'</legend><div class="fg">'+fs.map(input).join('')+'</div></fieldset>').join('')+'<div class="err" id="ferr"></div></div>'+
    '<div class="m-f"><button type="submit" class="btn pri">'+(k?_('حفظ التعديلات','Save changes'):_('إضافة العامل','Add worker'))+'</button><button type="button" class="btn" data-act="mclose">'+_('إلغاء','Cancel')+'</button></div></form>');
-  $('#empform').addEventListener('submit',ev=>{ev.preventDefault();saveForm(k)});setTimeout(()=>$('#f_name').focus(),30);
+  $('#empform').addEventListener('submit',ev=>{ev.preventDefault();saveForm(k)});
+  {const ids=['basic','housing','transport','otherAllow'],F=x=>$('#f_'+x),sb=F('basic');if(sb){
+    sb.closest('.fg').insertAdjacentHTML('afterbegin','<label class="full">'+_('إجمالي الراتب — اكتبه ويتوزع تلقائي','Total salary — type it to split automatically')+'<input type="number" min="0" step="any" id="f_gross" value="'+(totalOf(e)||'')+'"><span class="muted" style="font-size:12px;font-weight:400">'+_('أساسي '+SAL_SPLIT.basic+'% · سكن '+SAL_SPLIT.housing+'% · مواصلات '+SAL_SPLIT.transport+'% · أخرى الباقي — وتقدر تعدّل أي خانة بعدها','Basic '+SAL_SPLIT.basic+'% · Housing '+SAL_SPLIT.housing+'% · Transport '+SAL_SPLIT.transport+'% · Other = the rest — you can still edit any field')+'</span></label>');
+    const g=$('#f_gross');
+    g.addEventListener('input',()=>{if(g.value==='')return;const t=num(g.value),b=Math.round(t*SAL_SPLIT.basic/100),h=Math.round(t*SAL_SPLIT.housing/100),tp=Math.round(t*SAL_SPLIT.transport/100);F('basic').value=b;F('housing').value=h;F('transport').value=tp;F('otherAllow').value=Math.round((t-b-h-tp)*100)/100});
+    for(const x of ids)F(x).addEventListener('input',()=>{const s=ids.reduce((a,y)=>a+num(F(y).value),0);g.value=s?Math.round(s*100)/100:''})}}setTimeout(()=>$('#f_name').focus(),30);
   const fp=$('#fu_photo');if(fp)fp.addEventListener('change',()=>{const f=fp.files[0];if(!f)return;const u=URL.createObjectURL(f);$('#fu_prev').innerHTML='<span class="av xl"><img class="ph" src="'+u+'" alt=""></span>';fp.closest('.fu-ph').classList.add('on')});
   for(const inp of document.querySelectorAll('[data-fu]'))inp.addEventListener('change',()=>{const n=inp.files.length;const el=$('#fu_n_'+inp.dataset.fu);el.textContent=n?[...inp.files].map(f=>f.name).join('، '):_('اختار ملف PDF أو صورة','Choose PDF or image');inp.closest('.fu-d').classList.toggle('on',!!n)})}
 async function upDoc(e,f,type){const isPdf=f.type==='application/pdf'||/\.pdf$/i.test(f.name);if(!isPdf&&!/^image\//.test(f.type)){toast(_('نوع الملف غير مدعوم: ','Unsupported file: ')+f.name);return false}

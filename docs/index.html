@@ -295,7 +295,7 @@ table.att th,table.att td{padding:0;text-align:center;border-bottom:1px solid va
 .att .at-c{cursor:pointer;height:40px;border-inline-start:1px solid var(--line)}.att .at-c:hover{background:var(--accent-soft)}
 .ac{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:5px;font-style:normal;font-weight:700;font-size:11px;font-family:var(--f-mono)}
 .ac.ok{background:var(--ok);color:#fff}.ac.bad{background:var(--bad);color:#fff}.ac.mut{background:var(--line);color:var(--muted)}.ac.info{background:var(--accent);color:#fff}.ac.warn{background:var(--warn);color:#fff}.ac.pur{background:#7a4fa3;color:#fff}
-.ac.auto{opacity:.45}
+.ac.auto{opacity:.45}.ac.hrs{width:auto;min-width:22px;padding:0 3px}
 .acodes button{display:inline-flex;align-items:center;gap:6px}.acodes .ac{width:18px;height:18px;font-size:10px;border:1px solid var(--line)}
 .att .at-th{padding:6px 6px;font-size:11.5px;white-space:nowrap}.att .at-t{font-family:var(--f-mono);padding:0 6px}.att .at-t.ok{color:var(--ok)}.att .at-t.bad{color:var(--bad)}.att .at-t.pur{color:#7a4fa3}.att .at-t.sun{color:var(--warn);font-weight:700}
 .pp-req{font-size:14.5px;padding:9px 18px}.pp-ret{border-color:var(--ok);color:var(--ok);font-weight:600}
@@ -2332,7 +2332,7 @@ const SHIFT=()=>({s:'07:00',e:S.lists.shiftEnd||'16:00',b:S.lists.shiftBreak==nu
 const tmin=t=>{if(!t)return null;const [h,m]=String(t).split(':').map(Number);return isNaN(h)?null:h*60+(m||0)};
 function workedH(i,o,brk){const a=tmin(i),b=tmin(o);if(a==null||b==null)return 0;let d=b-a;if(d<=0)d+=1440;d-=(brk==null?SHIFT().b:brk);return Math.max(0,Math.round(d/6)/10)}
 /* supply (Supplier) workers: default shift 07:00-18:00, break 60 = 10 h */
-const SUP_END='18:00';const defEndOf=e=>(e&&isSup(e))?SUP_END:SHIFT().e;
+const SUP_END='18:00';const SUP_STD=()=>{const sh=SHIFT();return workedH(sh.s,SUP_END,sh.b)};const defEndOf=e=>(e&&isSup(e))?SUP_END:SHIFT().e;
 const shiftEndOf=k=>{const e=k&&byKey(k);return (e&&e.shiftEnd)||defEndOf(e)};
 const stdH=k=>{const sh=SHIFT();return workedH(sh.s,shiftEndOf(k),sh.b)};
 const SHIFT_ENDS=['15:00','16:00','17:00','18:00','19:00','20:00'];
@@ -2364,6 +2364,23 @@ function svcOut(e,m,d){if(!e)return false;const ds=dstr(m,d),j=ISO_D.test(e.join
 /* out-of-service days are deducted from the 30 (Sundays too); a day with a manual mark is never skipped.
    when part of the month is out of service, pay never exceeds the calendar days in service and never drops below days worked */
 function svcDays(base,out,inSvc,bad,worked){if(!out)return Math.max(0,Math.min(30,base-bad));return Math.max(0,Math.min(30,Math.min(30-out,inSvc)-bad),Math.min(30,worked))}
+/* supplier time sheet: hours per day, H = day off, TOTAL HRS (layout used for supplier companies) */
+function supTimeSheet(list,m,issued){const n=monDays(m),col=c=>XLSX.utils.encode_col(c);
+  const locs={};list.forEach(e=>{const l=(e.location||'').trim();if(l)locs[l]=(locs[l]||0)+1});const proj=(Object.entries(locs).sort((a,b)=>b[1]-a[1])[0]||['Factory'])[0];
+  const mn=pd(m+'-01').toLocaleDateString('en-GB',{month:'long',year:'numeric'}).toUpperCase();
+  const head=['SL.NO','CODE','EMPLOYEE NAME','TRADE',...Array.from({length:31},(_x,i)=>i+1),'TOTAL HRS'];
+  const aoa=[['METAPLEX METAL EXCELLENCE'],['Project- '+String(proj).toUpperCase()],[' TIME SHEET FOR THE MONTH OF '+mn],['ISSUED TO : '+(issued||'')],head];
+  list.forEach((e,i)=>{const row=[i+1,e.empId||'',e.name||'',String(e.designation||'').toUpperCase()];
+    for(let d=1;d<=31;d++){if(d>n){row.push('');continue}const [c,auto]=attCell(e._k,m,d);
+      if(!c||(auto&&svcOut(e,m,d))){row.push('');continue}
+      if(c==='P'){const [w]=dayHours(e._k,m,d);row.push(Math.round(w*10)/10)}else row.push(c==='O'?'H':c)}
+    row.push(0);aoa.push(row)});
+  const ws=XLSX.utils.aoa_to_sheet(aoa),last=col(4+30),tc=col(35);
+  list.forEach((e,i)=>{const r=6+i;ws[tc+r]={t:'n',f:'SUM(E'+r+':'+last+r+')'}});
+  if(list.length){const r=6+list.length;ws['D'+r]={t:'s',v:'TOTAL'};ws[tc+r]={t:'n',f:'SUM('+tc+'6:'+tc+(r-1)+')'};ws['!ref']='A1:'+tc+r}
+  ws['!merges']=[0,1,2,3].map(r=>({s:{r,c:0},e:{r,c:35}}));
+  ws['!cols']=[{wch:6},{wch:10},{wch:30},{wch:14},...Array(31).fill({wch:4}),{wch:10}];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Time Sheet');return wb}
 function attRowTot(k,m){const doc=attDoc(m),n=monDays(m),past=attPastDays(m),e=byKey(k),c={P:0,A:0,O:0,L:0,S:0,U:0,sun:0,hrs:0,otT:0,none:0,out:0};
   for(let d=1;d<=n;d++){const [v,auto]=attCell(k,m,d);if(svcOut(e,m,d)&&(!v||auto)){c.out++;continue}if(v)c[v]=(c[v]||0)+1;else if(d<=past)c.none++;if(v==='P'&&isFri(m,d))c.sun++;const [w,o]=dayHours(k,m,d);c.hrs+=w;c.otT+=o}
   c.hrs=Math.round(c.hrs*10)/10;c.otT=Math.round(c.otT*10)/10;const ot=doc&&doc.rows[k]?num(doc.rows[k].ot):0;
@@ -2371,15 +2388,16 @@ function attRowTot(k,m){const doc=attDoc(m),n=monDays(m),past=attPastDays(m),e=b
 function attTotCells(k,m){const t=attRowTot(k,m);return '<td class="at-t ok">'+t.P+'</td><td class="at-t sun">'+t.sun+'</td><td class="at-t bad">'+t.A+'</td><td class="at-t">'+(t.L+t.S)+'</td><td class="at-t pur">'+t.U+'</td><td class="at-t">'+hfmt(t.hrs)+'</td><td class="at-t sun">'+hfmt(t.otT)+'</td><td class="at-pay">'+t.pay+'</td>'}
 function cellHtml(k,m,d){const [c,auto]=attCell(k,m,d);const t=c?acode(c)[2]:'';const tm=attTime(k,m,d);let x='';
   if(c==='P'&&tm){const [,o]=dayHours(k,m,d);x='<b dir="ltr" class="at-ot-b'+(o>0?' on':'')+'" title="'+esc(tm.i+' – '+tm.o)+'">'+(o>0?'+'+hfmt(o):'⏱')+'</b>'}
+  if(c==='P'&&isSup(byKey(k)||{})){const [w]=dayHours(k,m,d);return '<i class="ac '+t+' hrs" title="'+_('ساعات الشغل','Hours worked')+(tm?' · '+esc(tm.i+' – '+tm.o):'')+'">'+hfmt(w)+'</i>'+(x&&x.includes(' on')?x:'')}
   return '<i class="ac '+t+(auto?' auto':'')+'">'+c+'</i>'+x}
 function renderAtt(v){const f=S.af,m=f.m,n=monDays(m),doc=attDoc(m),list=attList();const today=TODAY.startsWith(m)?+TODAY.slice(8):0;const sh=SHIFT();
   const wd=d=>pd(dstr(m,d)).toLocaleDateString('en-GB',{weekday:'short'});
   if(f.view==='day')return renderAttDay(v);if(f.view==='emp')return renderAttEmp(v);
-  v.innerHTML='<div class="head"><h2>'+_('الحضور والغياب (يدوي)','Attendance (manual)')+'</h2>'+attViews()+'<input type="month" id="amonth" value="'+m+'" aria-label="'+_('الشهر','Month')+'"><span class="sp"></span><button class="btn pri" data-act="kopen">📱 '+_('شاشة التابلت','Tablet screen')+'</button><button class="btn" data-act="abook">📒 '+_('دفتر حضور يدوي','Manual attendance book')+'</button><button class="btn" data-act="attblank">'+_('شيت فاضي للطباعة','Blank sheet to print')+'</button><button class="btn" data-act="attprint">'+_('كشف الحضور للطباعة','Print attendance')+'</button><button class="btn" data-act="attxls" title="'+_('تنزيل كشف الشهر كملف Excel','Download this month as an Excel file')+'">⬇ Excel</button><button class="btn" data-act="atsheets">'+_('كشف لكل عامل','Sheet per worker')+'</button><button class="btn pri" data-act="attpost">'+_('ترحيل الأيام للمرتبات','Send days to payroll')+'</button></div>'+
+  v.innerHTML='<div class="head"><h2>'+_('الحضور والغياب (يدوي)','Attendance (manual)')+'</h2>'+attViews()+'<input type="month" id="amonth" value="'+m+'" aria-label="'+_('الشهر','Month')+'"><span class="sp"></span><button class="btn pri" data-act="kopen">📱 '+_('شاشة التابلت','Tablet screen')+'</button><button class="btn" data-act="abook">📒 '+_('دفتر حضور يدوي','Manual attendance book')+'</button><button class="btn" data-act="attblank">'+_('شيت فاضي للطباعة','Blank sheet to print')+'</button><button class="btn" data-act="attprint">'+_('كشف الحضور للطباعة','Print attendance')+'</button><button class="btn" data-act="attsts" title="'+_('تايم شيت السبلاير بالساعات (Excel)','Supplier time sheet in hours (Excel)')+'">⏱ '+_('تايم شيت السبلاير','Supplier time sheet')+'</button><button class="btn" data-act="attxls" title="'+_('تنزيل كشف الشهر كملف Excel','Download this month as an Excel file')+'">⬇ Excel</button><button class="btn" data-act="atsheets">'+_('كشف لكل عامل','Sheet per worker')+'</button><button class="btn pri" data-act="attpost">'+_('ترحيل الأيام للمرتبات','Send days to payroll')+'</button></div>'+
   '<div class="toolbar"><div class="seg acodes" role="group" aria-label="'+_('رمز التسجيل','Mark')+'">'+ACODES.map(([c,l,t])=>'<button class="'+(f.code===c?'on':'')+'" data-act="acode" data-v="'+c+'"><i class="ac '+t+'">'+c+'</i>'+L(l)+'</button>').join('')+'<button class="'+(f.code==='T'?'on':'')+'" data-act="acode" data-v="T"><i class="ac ok">⏱</i>'+_('ساعات الدخول والخروج','In / out times')+'</button><button class="'+(f.code==='X'?'on':'')+'" data-act="acode" data-v="X"><i class="ac">✕</i>'+_('مسح','Clear')+'</button></div>'+
    catSel('acat',f.cat)+wtSel()+bookToggle()+'<input type="search" id="aq" placeholder="'+_('ابحث بالاسم أو الرقم','Search name or ID')+'" value="'+esc(f.q)+'"></div>'+
   '<div class="at-shift"><b>'+_('الدوام الرسمي','Standard shift')+'</b><span>'+_('من','From')+' <b dir="ltr">07:00 AM</b></span><label>'+_('إلى','To')+' <input type="time" id="she" value="'+esc(sh.e)+'"></label><label>'+_('بريك (دقيقة)','Break (min)')+' <input type="number" id="shb" min="0" max="240" value="'+sh.b+'"></label><span>= <b dir="ltr">'+hfmt(stdH())+'</b> '+_('ساعة شغل في اليوم','working hours a day')+'</span></div>'+
-  '<p class="muted" style="margin:0;font-size:12.5px">'+_('اختار الرمز من فوق ودوس على خانة اليوم. "ساعات الدخول والخروج": دوس على خانة اليوم واكتب الساعة اللي دخل وخرج فيها، والإضافي بيتحسب لوحده (اللي فوق الدوام الرسمي). دوس على رقم اليوم في الراس عشان تسجّل لكل العمال مرة واحدة. الحاضر من غير ساعات بيتحسب دوام عادي. يوم الأحد كل ساعاته إضافي، ولو مفيش ساعات بيتحسب '+SUN_OT+' ساعات. الأيام المستحقة = 30 − الغياب − بدون راتب − الأيام اللي فاتت ومتسجلتش.','Pick a mark and click a day cell. "In / out times": click a day and enter when they came in and left; overtime above the standard shift is calculated automatically. Click a day number to apply to everyone. Present without times counts as a normal shift. Every hour on a Sunday is overtime ('+SUN_OT+' h if no times). Payable days = 30 − absent − unpaid − past days left empty.')+'</p>'+
+  '<p class="muted" style="margin:0;font-size:12.5px">'+_('اختار الرمز من فوق ودوس على خانة اليوم. "ساعات الدخول والخروج": دوس على خانة اليوم واكتب الساعة اللي دخل وخرج فيها، والإضافي بيتحسب لوحده (اللي فوق الدوام الرسمي). دوس على رقم اليوم في الراس عشان تسجّل لكل العمال مرة واحدة. الحاضر من غير ساعات بيتحسب دوام عادي. يوم الأحد كل ساعاته إضافي، ولو مفيش ساعات بيتحسب '+SUN_OT+' ساعات. الأيام المستحقة = 30 − الغياب − بدون راتب − الأيام اللي فاتت ومتسجلتش. عمال السبلاير بيظهر لهم عدد ساعات الشغل في اليوم بدل P (دوامهم العادي '+hfmt(SUP_STD())+' ساعات، واللي فوقه إضافي).','Pick a mark and click a day cell. "In / out times": click a day and enter when they came in and left; overtime above the standard shift is calculated automatically. Click a day number to apply to everyone. Present without times counts as a normal shift. Every hour on a Sunday is overtime ('+SUN_OT+' h if no times). Payable days = 30 − absent − unpaid − past days left empty. Supplier workers show the hours worked each day instead of P (their normal day is '+hfmt(SUP_STD())+' h; anything above is overtime).')+'</p>'+
   '<section class="panel"><div class="tw at-wrap"><table class="att"><thead><tr><th class="at-nm">'+_('العامل','Worker')+' <span class="cb">'+list.length+'</span></th>'+
    Array.from({length:n},(_x,i)=>i+1).map(d=>'<th class="at-d'+(isFri(m,d)?' fri':'')+(d===today?' tdy':'')+'" data-act="aday" data-d="'+d+'" title="'+_('تسجيل اليوم لكل العمال','Mark this day for everyone')+'"><span>'+wd(d)+'</span>'+d+'</th>').join('')+
    '<th class="at-th">P</th><th class="at-th" title="'+_('أيام أحد اشتغلها = إضافي','Sundays worked = overtime')+'">'+_('أحد','Sun')+'</th><th class="at-th">A</th><th class="at-th">L/S</th><th class="at-th">U</th><th class="at-th">'+_('ساعات الشغل','Hours')+'</th><th class="at-th">'+_('إضافي محسوب','OT calc.')+'</th><th class="at-th">'+_('إضافي يدوي','OT manual')+'</th><th class="at-th">'+_('المستحق','Payable')+'</th></tr></thead><tbody>'+
@@ -2465,7 +2483,7 @@ function repAttDay(){const date=attDayDate(),m=S.af.m,d=S.af.day,list=attList();
 function repAtt(blank){const m=S.af.m,n=monDays(m),list=attList();const days=Array.from({length:n},(_x,i)=>i+1);
   const wd=d=>pd(dstr(m,d)).toLocaleDateString('en-GB',{weekday:'short'});
   const body=list.map((e,i)=>{const t=attRowTot(e._k,m);return '<tr><td>'+(i+1)+'</td><td class="ltr">'+esc(e.empId||'—')+'</td><td class="en an">'+esc(e.name)+'<div>'+esc(e.designation||'')+'</div></td>'+
-   days.map(d=>{if(blank)return '<td class="'+(isFri(m,d)?'fri':'')+'">'+(isFri(m,d)?'O':'')+'</td>';const [c]=attCell(e._k,m,d);const [,o]=dayHours(e._k,m,d);const tm=attTime(e._k,m,d);return '<td class="'+(isFri(m,d)?'fri ':'')+(c?'k'+c:'')+'">'+c+(tm&&o>0?'<small>+'+hfmt(o)+'</small>':'')+'</td>'}).join('')+
+   days.map(d=>{if(blank)return '<td class="'+(isFri(m,d)?'fri':'')+'">'+(isFri(m,d)?'O':'')+'</td>';const [c]=attCell(e._k,m,d);const [w,o]=dayHours(e._k,m,d);const tm=attTime(e._k,m,d);return '<td class="'+(isFri(m,d)?'fri ':'')+(c?'k'+c:'')+'">'+(c==='P'&&isSup(e)?hfmt(w):c)+(tm&&o>0?'<small>+'+hfmt(o)+'</small>':'')+'</td>'}).join('')+
    (blank?'<td></td><td></td><td></td><td></td><td></td><td></td><td></td>':'<td>'+t.P+'</td><td>'+(t.sun||'')+'</td><td>'+t.A+'</td><td>'+(t.L+t.S+t.U)+'</td><td>'+hfmt(t.hrs)+'</td><td>'+(t.otAll?hfmt(t.otAll):'')+'</td><td><b>'+t.pay+'</b></td>')+'</tr>'}).join('');
   const sh=SHIFT();
   return rShell(rHead((blank?_('شيت حضور يدوي','Manual Attendance Sheet'):_('كشف الحضور والغياب','Attendance Sheet'))+' · '+esc(monthName(m)),list.length+' '+_('عامل','workers')+' · '+_('الدوام ','Shift ')+'<span class="ltr">'+esc(sh.s)+'–'+esc(sh.e)+'</span>'+(list.some(isSup)?' · '+_('السبلاير ','Supplier ')+'<span class="ltr">'+esc(sh.s)+'–'+esc(SUP_END)+'</span>':'')+' · P '+_('حاضر','Present')+' · A '+_('غائب','Absent')+' · O '+_('راحة الأحد','Sunday off')+' · L '+_('إجازة','Leave')+' · S '+_('مرضي','Sick')+' · U '+_('بدون راتب','Unpaid')+' · +'+_('ساعات إضافي','OT hours'))+
@@ -2950,12 +2968,18 @@ const ACT={
   adout:()=>{if(!canWrite())return;const m=S.af.m,d=S.af.day,o=parseT($('#adout').value,'out'),sh=SHIFT();if(o===null)return toast(_('الساعة مش مفهومة. اكتبها كده: 4 أو 6:30 أو 5 PM','Time not understood. Type it like 4, 6:30 or 5 PM'),5000);if(!o)return;let n=0;for(const e of attList()){const [c]=attCell(e._k,m,d);if(c!=='P')continue;const tm=attTime(e._k,m,d);attSetTime(e._k,d,tm?tm.i:sh.s,o);n++}attSave();render();toast(_('اتسجل الخروج لـ ','Out time set for ')+n)},
   atdprint:async()=>{const list=attList();await preloadPhotos(list);showReport(repAttDay(),'Attendance_'+attDayDate()+'.html',_('حضور يوم ','Attendance ')+dmy(attDayDate()),false)},
   abook:()=>attBookOpen(), abkonly:()=>{S.af.book=!S.af.book;render()},
+  attsts:()=>{const list=attList().filter(isSup);if(!list.length)return toast(_('مفيش عمال سبلاير في القايمة','No supplier workers in the list'));if(typeof XLSX==='undefined')return toast(_('مكتبة Excel مش محملة، اعمل تحديث للصفحة','Excel library not loaded, refresh the page'));
+    let last='';try{last=localStorage.getItem('supIssuedTo')||''}catch(_e){}
+    const issued=window.prompt(_('ISSUED TO : اكتب اسم شركة السبلاير (أو سيبه فاضي)','ISSUED TO : supplier company name (or leave empty)'),last);if(issued===null)return;
+    try{localStorage.setItem('supIssuedTo',issued)}catch(_e){}
+    const m=S.af.m;XLSX.writeFile(supTimeSheet(list,m,issued.trim()),'Supplier_TimeSheet_'+m+(issued.trim()?'_'+issued.trim().replace(/[^\w؀-ۿ -]+/g,'').replace(/\s+/g,'_'):'')+'.xlsx');
+    toast(_('اتنزل التايم شيت فيه ','Time sheet downloaded with ')+list.length+_(' عامل سبلاير',' supplier workers'))},
   attxls:()=>{const list=attList();if(!list.length)return toast(_('القائمة فاضية','The list is empty'));if(typeof XLSX==='undefined')return toast(_('مكتبة Excel مش محملة، اعمل تحديث للصفحة','Excel library not loaded, refresh the page'));
     const m=S.af.m,n=monDays(m),days=Array.from({length:n},(_x,i)=>i+1),r1=v=>Math.round(v*10)/10;
     const wd=d=>pd(dstr(m,d)).toLocaleDateString('en-GB',{weekday:'short'});
     const head=['#',_('الكود','Code'),_('الاسم','Name'),_('المهنة','Designation'),_('النوع','Type'),...days.map(d=>d+' '+wd(d)),'P',_('أحد','Sun'),'A','L/S/U',_('ساعات','Hours'),_('إضافي س','OT h'),_('المستحق','Pay days')];
     const rows=list.map((e,i)=>{const t=attRowTot(e._k,m);return [i+1,e.empId||'',e.name||'',e.designation||'',isSup(e)?_('سبلاير','Supplier'):_('شركة','Company'),
-      ...days.map(d=>{const [c]=attCell(e._k,m,d);const [,o]=dayHours(e._k,m,d);return c+(c&&o>0?' +'+r1(o):'')}),t.P,t.sun||0,t.A,t.L+t.S+t.U,r1(t.hrs),r1(t.otAll),t.pay]});
+      ...days.map(d=>{const [c]=attCell(e._k,m,d);const [w,o]=dayHours(e._k,m,d);return c==='P'&&isSup(e)?r1(w):c+(c&&o>0?' +'+r1(o):'')}),t.P,t.sun||0,t.A,t.L+t.S+t.U,r1(t.hrs),r1(t.otAll),t.pay]});
     const det=[[_('التاريخ','Date'),_('اليوم','Day'),_('الكود','Code'),_('الاسم','Name'),_('المهنة','Designation'),_('الحالة','Status'),_('دخول','In'),_('خروج','Out'),_('ساعات','Hours'),_('إضافي','OT')]];
     list.forEach(e=>days.forEach(d=>{const [c,auto]=attCell(e._k,m,d);if(!c||(auto&&svcOut(e,m,d)))return;const tm=attTime(e._k,m,d);const [w,o]=dayHours(e._k,m,d);det.push([dmy(dstr(m,d)),wd(d),e.empId||'',e.name||'',e.designation||'',c+' · '+L(acode(c)[1]),tm?tm.i:'',tm?tm.o:'',w?r1(w):'',o?r1(o):''])}));
     const ws=XLSX.utils.aoa_to_sheet([head,...rows]);ws['!cols']=[{wch:5},{wch:10},{wch:32},{wch:17},{wch:10},...days.map(()=>({wch:7})),...Array(7).fill({wch:8})];ws['!freeze']={xSplit:3,ySplit:1};

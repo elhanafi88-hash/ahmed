@@ -2347,7 +2347,9 @@ function parseT(v,kind){v=String(v==null?'':v).trim().toLowerCase().replace(/[٠
 const tIn=(attrs,val,kind)=>'<input type="text" inputmode="text" autocomplete="off" class="tin" dir="ltr" '+attrs+' value="'+esc(val?hm12(val):'')+'">';
 const hfmt=h=>h?(Math.round(h*10)/10).toString():'0';
 function leaveCodeOn(k,date){const l=S.leaves.find(x=>x.empKey===k&&x.from<=date&&x.to>=date&&!(x.returned&&x.returned<=date));return l?(LVCODE[l.type]||'L'):''}
-function attCell(k,m,d){const r=(attDoc(m)||{rows:{}}).rows[k];const v=r&&r.d&&r.d[d];if(v)return [v,false];const lc=leaveCodeOn(k,dstr(m,d));if(lc)return [lc,true];if(isFri(m,d))return ['O',true];return ['',false]}
+function attCell(k,m,d){const r=(attDoc(m)||{rows:{}}).rows[k];const v=r&&r.d&&r.d[d];if(v)return [v,false];const lc=leaveCodeOn(k,dstr(m,d));if(lc)return [lc,true];if(isFri(m,d))return ['O',true];const ds=dstr(m,d);if(ds<TODAY){const e=empByK(k);if(e&&isSup(e)&&!svcOut(e,m,d))return ['A',true]}return ['',false]}
+/* suppliers: a past day with no check-in (no mark) counts as absent */
+let _ekC=null,_ekM=null;function empByK(k){if(_ekC!==S.emps){_ekC=S.emps;_ekM=new Map(S.emps.map(e=>[e._k,e]))}let e=_ekM.get(k);if(!e){_ekM=new Map(S.emps.map(x=>[x._k,x]));e=_ekM.get(k)}return e}
 const attTime=(k,m,d)=>{const r=(attDoc(m)||{rows:{}}).rows[k];return r&&r.t&&r.t[d]||null};
 /* per-day hours: [worked, overtime] */
 function dayHours(k,m,d){const [c]=attCell(k,m,d);if(c!=='P')return [0,0];const tm=attTime(k,m,d),sun=isFri(m,d);
@@ -2428,7 +2430,7 @@ function openAttTime(k,d){const m=S.af.m,sh=SHIFT(),all=!k;const e=k&&byKey(k);c
     else{attSetTime(k,d,i,o);closeModal();attPaintRow(k);attSave()}})}
 function attViews(){const f=S.af;return '<div class="seg" role="group"><button class="'+(f.view==='day'?'on':'')+'" data-act="aview" data-v="day">'+_('تسجيل يوم','Daily entry')+'</button><button class="'+(f.view==='month'||!f.view?'on':'')+'" data-act="aview" data-v="month">'+_('الشهر كله','Whole month')+'</button><button class="'+(f.view==='emp'?'on':'')+'" data-act="aview" data-v="emp">'+_('كشف عامل','Worker sheet')+'</button></div>'}
 function attDayDate(){const f=S.af;const n=monDays(f.m);if(!f.day||f.day>n)f.day=Math.min(n,f.day||1);return dstr(f.m,f.day)}
-function attDayRow(e,date){const k=e._k,m=S.af.m,d=+date.slice(8);const [c,auto]=attCell(k,m,d);const tm=attTime(k,m,d);const [w,o]=dayHours(k,m,d);const sh=SHIFT();const lock=auto&&c&&c!=='O';
+function attDayRow(e,date){const k=e._k,m=S.af.m,d=+date.slice(8);const [c,auto]=attCell(k,m,d);const tm=attTime(k,m,d);const [w,o]=dayHours(k,m,d);const sh=SHIFT();const lock=auto&&c&&c!=='O'&&c!=='A';
   return '<tr data-k="'+k+'" class="'+(c==='A'?'is-a':'')+'"><td><div style="display:flex;gap:10px;align-items:center">'+avatar(e)+'<div><div class="nm" data-act="open" data-k="'+k+'" style="cursor:pointer">'+esc(e.name)+newPill(e)+'</div><div class="sub">'+(e.empId?'<span class="id">'+esc(e.empId)+'</span> · ':'')+esc(e.designation||'—')+' · <button class="link sub" data-act="aemp" data-k="'+k+'" title="'+_('افتح كشف الشهر للعامل وعدّل فيه','Open and edit this worker\'s month')+'">'+_('كشف الشهر','Month sheet')+'</button></div></div></div></td>'+
    '<td><select data-atd="code" data-k="'+k+'"'+(lock?' title="'+_('من الإجازات المسجلة','From recorded leaves')+'"':'')+'><option value="">—</option>'+ACODES.map(([cc,l])=>'<option value="'+cc+'"'+(cc===c?' selected':'')+'>'+cc+' · '+L(l)+'</option>').join('')+'</select></td>'+
    '<td><select class="ad-sh" dir="ltr" data-atd="shift" data-k="'+k+'" title="'+_('دوام العامل ده','This worker\'s shift')+'"><option value="">7 – '+hm12(defEndOf(e))+' · '+_('عادي','default')+'</option>'+SHIFT_ENDS.filter(x=>x!==defEndOf(e)).map(x=>'<option value="'+x+'"'+(e.shiftEnd===x?' selected':'')+'>7 – '+hm12(x)+'</option>').join('')+'</select></td>'+
@@ -2446,7 +2448,7 @@ function renderAttDay(v){const f=S.af,date=attDayDate(),list=attList(),sh=SHIFT(
 /* ---------- one worker, whole month (editable) ---------- */
 function attEmpPool(){return jobGroups(active()).flatMap(g=>g[2])}
 function attEmpKey(){const pool=attEmpPool();let k=S.af.emp;if(!k||!pool.some(e=>e._k===k))k=S.af.emp=(pool[0]||{})._k||'';return k}
-function attEmpRow(k,m,d){const date=dstr(m,d),sun=isFri(m,d);const [c,auto]=attCell(k,m,d);const tm=attTime(k,m,d);const [w,o]=dayHours(k,m,d);const sh=SHIFT();const lock=auto&&c&&c!=='O';const today=date===TODAY;
+function attEmpRow(k,m,d){const date=dstr(m,d),sun=isFri(m,d);const [c,auto]=attCell(k,m,d);const tm=attTime(k,m,d);const [w,o]=dayHours(k,m,d);const sh=SHIFT();const lock=auto&&c&&c!=='O'&&c!=='A';const today=date===TODAY;
   return '<tr data-d="'+d+'" class="'+(sun?'fri ':'')+(today?'tdy ':'')+(c==='A'?'is-a':'')+'"><td class="num" dir="ltr"><b>'+dmy(date)+'</b></td><td>'+pd(date).toLocaleDateString(LANG==='en'?'en-GB':'ar-EG',{weekday:'long'})+(sun?' <span class="muted">· '+_('راحة','off')+'</span>':'')+'</td>'+
    '<td><select data-ate="code" data-d="'+d+'"'+(lock?' title="'+_('من الإجازات المسجلة','From recorded leaves')+'"':'')+'><option value="">—</option>'+ACODES.map(([cc,l])=>'<option value="'+cc+'"'+(cc===c?' selected':'')+'>'+cc+' · '+L(l)+'</option>').join('')+'</select>'+(auto&&c?' <span class="muted" style="font-size:11.5px">'+_('تلقائي','auto')+'</span>':'')+'</td>'+
    '<td>'+tIn('data-ate="in" data-d="'+d+'"'+(c&&c!=='P'?' disabled':''),tm?tm.i:(c==='P'?sh.s:''),'in')+'</td><td>'+tIn('data-ate="out" data-d="'+d+'"'+(c&&c!=='P'?' disabled':''),tm?tm.o:'','out')+'</td>'+
@@ -2493,7 +2495,7 @@ function repTimeSheet(k,m){m=m||S.af.m;const n=monDays(m),e=byKey(k),t=attRowTot
   const st={P:['حاضر','Present'],A:['غائب','Absent'],O:['راحة','Day off'],L:['إجازة','Leave'],S:['مرضي','Sick'],U:['بدون راتب','Unpaid']};
   const rows=Array.from({length:n},(_x,i)=>i+1).map(d=>{const [c,auto]=attCell(k,m,d);const tm=attTime(k,m,d);const [w,o]=dayHours(k,m,d);const date=dstr(m,d);const sun=isFri(m,d);
     const fut=d>lastDay;const inT=c==='P'?(tm?tm.i:sh.s):'',outT=c==='P'?(tm?tm.o:(sun?SUN_END:end)):'';
-    const note=c==='P'&&sun?_('شغل يوم راحة · كله إضافي','Worked on day off · all OT'):c==='P'&&!tm?_('دوام عادي','Normal shift'):c==='P'&&o>0?_('إضافي','Overtime'):c==='P'&&w<stdH(k)?_('خرج بدري','Left early'):auto&&c==='O'?'':auto&&c?_('من الإجازات','From leaves'):(!c&&!fut?_('مش متسجل','Not recorded'):'');
+    const note=c==='P'&&sun?_('شغل يوم راحة · كله إضافي','Worked on day off · all OT'):c==='P'&&!tm?_('دوام عادي','Normal shift'):c==='P'&&o>0?_('إضافي','Overtime'):c==='P'&&w<stdH(k)?_('خرج بدري','Left early'):auto&&c==='O'?'':auto&&c==='A'?_('معملش تشك إن','No check-in'):auto&&c?_('من الإجازات','From leaves'):(!c&&!fut?_('مش متسجل','Not recorded'):'');
     return '<tr class="ts-'+(c||(fut?'f':'x'))+(sun?' fri':'')+'"><td class="ltr">'+dmy(date)+'</td><td class="ltr">'+pd(date).toLocaleDateString('en-GB',{weekday:'short'})+'</td><td class="k'+c+'">'+(c?'<b>'+c+'</b> '+esc(L(st[c])):'')+'</td><td class="ltr">'+esc(hm12(inT))+'</td><td class="ltr">'+esc(hm12(outT))+'</td><td class="ltr">'+(w?hfmt(w):'')+'</td><td class="ltr ot">'+(o?hfmt(o):'')+'</td><td class="nt">'+esc(note)+'</td></tr>'}).join('');
   const absDays=Array.from({length:n},(_x,i)=>i+1).filter(d=>attCell(k,m,d)[0]==='A').map(d=>d+'/'+(+m.slice(5)));
   return rShell(rHead(_('كشف حضور وساعات العامل','Worker Attendance Sheet')+' · '+esc(monthName(m)),'')+

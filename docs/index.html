@@ -860,7 +860,7 @@ const EXTRA={miss:v=>String(v).split('|').map(x=>L(MISS[x]?.l)).join('، '),nat:
 function renderWorkers(v){const f=S.f;
   const chips=Object.keys(EXTRA).filter(k=>f[k]&&k!=='miss').map(k=>'<button class="chip" data-act="unf" data-v="'+k+'">'+esc(EXTRA[k](f[k]))+' ✕</button>').join('');
   const any=chips||f.q||f.dept||f.comp||f.tr||f.wt||f.vs||f.st||f.miss||f.nw||f.os;const nNew=S.emps.filter(isNewW).length;
-  v.innerHTML='<div class="head"><h2>'+_('العمال','Workers')+'</h2><span class="count" id="wcount"></span><span class="sp"></span><button class="btn" data-act="repall">'+_('تقرير للقائمة','List report')+'</button><button class="btn pri" data-act="new">+ '+_('إضافة عامل','Add worker')+'</button></div>'+
+  v.innerHTML='<div class="head"><h2>'+_('العمال','Workers')+'</h2><span class="count" id="wcount"></span><span class="sp"></span><button class="btn" data-act="repall">'+_('تقرير للقائمة','List report')+'</button><button class="btn" data-act="xlsall" title="'+_('تنزيل القائمة الظاهرة (بالفلاتر الحالية) كملف Excel','Download the list shown (with current filters) as an Excel file')+'">⬇ Excel</button><button class="btn pri" data-act="new">+ '+_('إضافة عامل','Add worker')+'</button></div>'+
   '<div class="toolbar">'+
    '<input type="search" id="fq" placeholder="'+_('ابحث بالاسم أو الرقم أو الهوية أو الجواز','Search name, ID, Emirates ID or passport')+'" value="'+esc(f.q)+'" aria-label="'+_('بحث','Search')+'">'+
    '<select id="fdept" aria-label="'+_('القسم','Department')+'">'+opts(listOf('departments','department'),f.dept,'department',_('كل الأقسام','All departments'))+'<option value="_none"'+(f.dept==='_none'?' selected':'')+'>'+_('بدون قسم','No department')+'</option></select>'+
@@ -2856,6 +2856,17 @@ const ACT={
   kclose:()=>{try{window.close()}catch(e){}setTimeout(()=>{if(!document.hidden)toast('Press the Home button to close',4000)},500)}, kopen:()=>kOpen(), kexit:()=>kExit(), kkey:t=>kKey(t.dataset.v), kpick:t=>{K.k=t.dataset.k;K.list=null;renderKiosk($('#view'))}, kback:()=>{Object.assign(K,{k:null,list:null,done:null,pinMode:false,pin:'',err:'',code:''});renderKiosk($('#view'))}, kpunch:t=>kPunch(t.dataset.x),
   mclose:closeModal, mback:(t,ev)=>{if(ev.target===t)closeModal()},
   repone:t=>{const e=byKey(t.dataset.k);if(e)showReport(repWorker(e),'Worker_Report_'+safeName(e.empId||e.name)+'.html',_('تقرير العامل: ','Worker report: ')+e.name,false)},
+  xlsall:()=>{const list=filteredWorkers();if(!list.length)return toast(_('القائمة فاضية','The list is empty'));
+    if(typeof XLSX==='undefined')return toast(_('مكتبة Excel مش محملة، اعمل تحديث للصفحة','Excel library not loaded, refresh the page'));
+    const d=v=>v?dmy(v):'',t=(m,v)=>v?tr(m,v):'';
+    const head=[_('#','#'),_('رقم الموظف','Emp. ID'),_('الاسم','Name'),_('النوع','Type'),_('المهنة','Designation'),_('القسم','Department'),_('السكشن','Section'),_('الشركة','Company'),_('الجنسية','Nationality'),_('السكن','Room'),_('تاريخ التعيين','Joining date'),_('نوع التأشيرة','Visa type'),_('حالة التأشيرة','Visa status'),_('انتهاء التأشيرة','Visa expiry'),_('رقم الهوية','EID no.'),_('انتهاء الهوية','EID expiry'),_('رقم الجواز','Passport no.'),_('انتهاء الجواز','Passport expiry'),_('الموبايل','Mobile'),_('الحالة','Status')];
+    const rows=list.map((e,i)=>[i+1,e.empId||'',e.name||'',e.workerType==='Supplier'?_('سبلاير','Supplier'):_('عامل شركة','Company worker'),e.designation||'',t('department',e.department),e.section||'',e.company||'',t('nationality',e.nationality),e.room||'',d(e.joinDate),t('visaType',e.visaType),t('visaStatus',e.visaStatus),d(e.visaExpiry),e.eid||'',d(e.eidExpiry),e.passportNo||'',d(e.passportExpiry),e.mobile||'',t('status',e.status)]);
+    const ws=XLSX.utils.aoa_to_sheet([head,...rows]);
+    ws['!cols']=[5,11,34,13,18,14,15,30,12,9,13,18,18,13,20,13,14,14,14,14].map(w=>({wch:w}));
+    ws['!autofilter']={ref:'A1:T'+(rows.length+1)};
+    const wb=XLSX.utils.book_new();if(LANG!=='en')wb.Workbook={Views:[{RTL:true}]};
+    XLSX.utils.book_append_sheet(wb,ws,_('العمال','Workers'));
+    XLSX.writeFile(wb,'Workers_'+TODAY+'.xlsx');toast(_('اتنزل ملف Excel فيه ','Excel file downloaded with ')+list.length+_(' عامل',' workers'))},
   repall:async()=>{const list=filteredWorkers();if(!list.length)return toast(_('القائمة فاضية','The list is empty'));await preloadPhotos(list);showReport(repList(list),'Workers_Report_'+TODAY+'.html',_('تقرير العمال','Workers report')+' ('+list.length+')',true)},
   repalerts:()=>showReport(repAlerts(),'Documents_Report_'+TODAY+'.html',_('تقرير المستندات','Documents report'),false),
   photo:t=>photoMenu(t.dataset.k),

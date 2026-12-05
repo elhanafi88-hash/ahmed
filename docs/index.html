@@ -1000,7 +1000,7 @@ function repVisaBond(e,o){o=o||{};const g=SIGNER(),amt=num(o.amt)||7500,mo=o.mon
   const m=x=>x?'<span class="mono">'+esc(x)+'</span>':'';
   const sig=(en,ar,name)=>'<div class="ls"><div class="ls-n">'+(name?esc(name):'&nbsp;')+'</div><i></i><span>'+en+' · <span class="ar">'+ar+'</span></span><span class="ls-d">Date / التاريخ: ______________</span></div>';
   const a=amt.toLocaleString('en-US'),is=amt===7500,wEn=is?' (Seven Thousand Five Hundred UAE Dirhams)':'',wAr=is?' (سبعة آلاف وخمسمائة درهم إماراتي)':'';
-  const per=mo===12?'one (1) year':mo+' months',perAr=mo===12?'سنة واحدة':mo+' شهرًا';
+  const per=mo===12?'one (1) year':mo+' months',perAr=mo===12?'سنة واحدة':mo+' شهرًا',perHi=mo===12?'एक (1) वर्ष':mo+' महीने',wHi=is?' (सात हज़ार पाँच सौ यूएई दिरहम)':'';
   return '<div class="rp lvf" dir="ltr">'+
    '<div class="v-head"><img class="v-logo" src="'+LOGO+'" alt="METAPLEX"><div class="v-title"><b>إقرار وتعهد بالالتزام</b><span>VISA COMMITMENT DECLARATION</span></div><div class="v-no"><div><span>Emp. ID / رقم الموظف</span><b class="red">'+esc(e.empId||'—')+'</b></div><div><span>Date / التاريخ</span><b>'+dmy(TODAY)+'</b></div></div></div>'+
    '<h3 class="lh"><span>1 · Employee details</span><span class="ar">بيانات الموظف</span></h3>'+
@@ -1016,9 +1016,12 @@ function repVisaBond(e,o){o=o||{};const g=SIGNER(),amt=num(o.amt)||7500,mo=o.mon
    '<p class="ldecl" dir="rtl" style="margin-top:3mm"><span class="ar">أقر أنا الموقع أدناه <b>'+esc(e.name)+'</b> بأنني ملتزم بالعمل لدى شركة ميتابلكس ستيل وفقًا لأنظمتها ولوائحها لمدة لا تقل عن <b>'+perAr+'</b> من تاريخ عمل الفيزا الخاصة بي (<b>'+dmy(vd)+'</b>)، أي حتى تاريخ <b>'+dmy(end)+'</b>.<br>'+
    'وفي حالة استقالتي أو تركي العمل أو انقطاعي عنه لأي سبب من جهتي قبل إكمال هذه المدة، أكون ملزمًا بسداد مبلغ وقدره <b>'+a+' درهم</b>'+wAr+'، والذي استلمته كسلفة على أساس أنني أعمل لدى الشركة وفقًا لقوانينها، ويتم خصمه من راتبي و/أو مستحقاتي كما تم الاتفاق عليه بيني وبين الشركة.<br>'+
    'وقد قرأت هذا الإقرار وفهمت محتواه ووقعت عليه بكامل إرادتي.</span></p>'+
+   '<p class="ldecl" lang="hi" style="margin-top:3mm;font-family:\'Nirmala UI\',\'Noto Sans Devanagari\',Mangal,sans-serif">मैं, नीचे हस्ताक्षर करने वाला <b>'+esc(e.name)+'</b>, यह वचन देता हूँ कि मैं METAPLEX STEEL के नियमों और विनियमों के अनुसार, मेरा वीज़ा जारी होने की तारीख (<b>'+dmy(vd)+'</b>) से कम से कम <b>'+perHi+'</b> तक, यानी <b>'+dmy(end)+'</b> तक, कंपनी में काम करूँगा।<br>'+
+   'यदि मैं यह अवधि पूरी करने से पहले अपनी ओर से किसी भी कारण से इस्तीफा देता हूँ, नौकरी छोड़ता हूँ या काम बंद करता हूँ, तो मुझे <b>AED '+a+'</b>'+wHi+' की राशि वापस करनी होगी, जो मैंने कंपनी में उसके नियमों के अनुसार काम करने के आधार पर अग्रिम (एडवांस) के रूप में प्राप्त की है। यह राशि कंपनी और मेरे बीच हुए समझौते के अनुसार मेरे वेतन और/या मेरे बकाया भुगतान से काटी जाएगी।<br>'+
+   'मैंने यह घोषणा पढ़ और समझ ली है और मैं अपनी स्वतंत्र इच्छा से इस पर हस्ताक्षर करता हूँ।</p>'+
    '<div class="lsig1">'+sig('Employee signature','توقيع الموظف',e.name)+'<div class="v-th"><em></em><span>Thumb / بصمة</span></div></div>'+
    '<h3 class="lh"><span>4 · Company</span><span class="ar">الشركة</span></h3>'+
-   '<div class="lsigs">'+sig('HR','الموارد البشرية','')+sig('General Manager','المدير العام','Zain Al Abideen · زين العابدين')+sig('General Manager','المدير العام','Rakan Alhalabi · ركان الحلبي')+'</div>'+
+   '<div class="lsigs">'+sig('HR','الموارد البشرية','')+sig('General Manager','المدير العام','Zain Al Abideen')+sig('General Manager','المدير العام','Rakan Alhalabi')+'</div>'+
    '<div class="v-foot"><span>METAPLEX STEEL · HR</span><span>VISA-'+esc(e.empId||'')+' · '+dmy(TODAY)+'</span></div></div>'}
 async function printTermLetter(k,o){const e=byKey(k);if(!e)return;await preloadPhotos([e]);showReport(repTermLetter(e,o||{}),'Termination_Form_'+(e.empId||'')+'.html',_('فورم إنهاء خدمة ','Termination form ')+e.name,false,'A4 portrait')}
 function repTermLetter(e,o){o=o||{};const g=SIGNER(),rs=o.reasons||[];

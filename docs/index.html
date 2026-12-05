@@ -996,20 +996,20 @@ function openVisaBond(k){const e=byKey(k);if(!e)return;
     closeModal();printVisaBond(k,o)})}
 async function printVisaBond(k,o){const e=byKey(k);if(!e)return;await preloadPhotos([e]);showReport(repVisaBond(e,o||{}),'Visa_Declaration_'+(e.empId||'')+'.html',_('إقرار الالتزام بالفيزا ','Visa declaration ')+e.name,false,'A4 portrait')}
 function repVisaBond(e,o){o=o||{};const g=SIGNER(),amt=num(o.amt)||7500,mo=o.months||12,vd=o.date||TODAY,end=addMonths(vd,mo);
-  const f=(en,ar,val,cls)=>'<div class="lf'+(cls?' '+cls:'')+'"><div class="lf-l"><span>'+en+'</span><span class="ar">'+ar+'</span></div><div class="lf-v">'+(val||'&nbsp;')+'</div></div>';
+  const f=(en,ar,val,cls)=>'<div class="lf'+(cls?' '+cls:'')+'"><div class="lf-l"><span>'+en+'</span></div><div class="lf-v">'+(val||'&nbsp;')+'</div></div>';
   const m=x=>x?'<span class="mono">'+esc(x)+'</span>':'';
-  const sig=(en,ar,name)=>'<div class="ls"><div class="ls-n">'+(name?esc(name):'&nbsp;')+'</div><i></i><span>'+en+' · <span class="ar">'+ar+'</span></span><span class="ls-d">Date / التاريخ: ______________</span></div>';
+  const sig=(en,ar,name)=>'<div class="ls"><div class="ls-n">'+(name?esc(name):'&nbsp;')+'</div><i></i><span>'+en+'</span><span class="ls-d">Date: ______________</span></div>';
   const a=amt.toLocaleString('en-US'),is=amt===7500,wEn=is?' (Seven Thousand Five Hundred UAE Dirhams)':'',wAr=is?' (سبعة آلاف وخمسمائة درهم إماراتي)':'';
   const per=mo===12?'one (1) year':mo+' months',perAr=mo===12?'سنة واحدة':mo+' شهرًا',perHi=mo===12?'एक (1) वर्ष':mo+' महीने',wHi=is?' (सात हज़ार पाँच सौ यूएई दिरहम)':'';
   return '<div class="rp lvf" dir="ltr">'+
-   '<div class="v-head"><img class="v-logo" src="'+LOGO+'" alt="METAPLEX"><div class="v-title"><b>إقرار وتعهد بالالتزام</b><span>VISA COMMITMENT DECLARATION</span></div><div class="v-no"><div><span>Emp. ID / رقم الموظف</span><b class="red">'+esc(e.empId||'—')+'</b></div><div><span>Date / التاريخ</span><b>'+dmy(TODAY)+'</b></div></div></div>'+
-   '<h3 class="lh"><span>1 · Employee details</span><span class="ar">بيانات الموظف</span></h3>'+
+   '<div class="v-head"><img class="v-logo" src="'+LOGO+'" alt="METAPLEX"><div class="v-title"><b>VISA COMMITMENT DECLARATION</b><span>Employee undertaking</span></div><div class="v-no"><div><span>Emp. ID</span><b class="red">'+esc(e.empId||'—')+'</b></div><div><span>Date</span><b>'+dmy(TODAY)+'</b></div></div></div>'+
+   '<h3 class="lh"><span>1 · Employee details</span></h3>'+
    '<div class="lemp"><div class="lph">'+rAv(e,'sq')+'</div><div class="lgrid">'+
     f('Name','الاسم','<b>'+esc(e.name)+'</b>','w2')+f('Emp. ID','رقم الموظف',m(e.empId))+f('Job title','المهنة',esc(e.designation||''))+
     f('Nationality','الجنسية',esc(e.nationality||''))+f('Passport no.','رقم الجواز',m(e.passportNo))+f('Visa no.','رقم التأشيرة',m(e.visaNo))+f('Joining date','تاريخ التعيين',e.joinDate?dmy(e.joinDate):'')+'</div></div>'+
-   '<h3 class="lh"><span>2 · Commitment</span><span class="ar">الالتزام</span></h3>'+
-   '<div class="lgrid c4">'+f('Visa issue date','تاريخ عمل الفيزا','<b>'+dmy(vd)+'</b>')+f('Minimum period','أقل مدة',per+' · '+perAr)+f('Commitment ends','نهاية مدة الالتزام','<b>'+dmy(end)+'</b>')+f('Amount (AED)','المبلغ (درهم)','<b>'+a+'</b>')+'</div>'+
-   '<h3 class="lh"><span>3 · Employee declaration</span><span class="ar">إقرار الموظف</span></h3>'+
+   '<h3 class="lh"><span>2 · Commitment</span></h3>'+
+   '<div class="lgrid c4">'+f('Visa issue date','تاريخ عمل الفيزا','<b>'+dmy(vd)+'</b>')+f('Minimum period','أقل مدة',per)+f('Commitment ends','نهاية مدة الالتزام','<b>'+dmy(end)+'</b>')+f('Amount (AED)','المبلغ (درهم)','<b>'+a+'</b>')+'</div>'+
+   '<h3 class="lh"><span>3 · Employee declaration</span></h3>'+
    '<p class="ldecl">I, the undersigned <b>'+esc(e.name)+'</b>, undertake to work for METAPLEX STEEL, in accordance with its rules and regulations, for a minimum period of <b>'+per+'</b> from the date my visa was issued (<b>'+dmy(vd)+'</b>), i.e. until <b>'+dmy(end)+'</b>.<br>'+
    'If I resign, leave or stop work for any reason on my side before completing this period, I am obliged to repay the amount of <b>AED '+a+'</b>'+wEn+', which I received as an advance on the basis that I work for the company according to its rules. This amount will be deducted from my salary and/or my dues, as agreed between the company and me.<br>'+
    'I have read and understood this declaration and I sign it of my own free will.</p>'+
@@ -1019,8 +1019,8 @@ function repVisaBond(e,o){o=o||{};const g=SIGNER(),amt=num(o.amt)||7500,mo=o.mon
    '<p class="ldecl" lang="hi" style="margin-top:3mm;font-family:\'Nirmala UI\',\'Noto Sans Devanagari\',Mangal,sans-serif">मैं, नीचे हस्ताक्षर करने वाला <b>'+esc(e.name)+'</b>, यह वचन देता हूँ कि मैं METAPLEX STEEL के नियमों और विनियमों के अनुसार, मेरा वीज़ा जारी होने की तारीख (<b>'+dmy(vd)+'</b>) से कम से कम <b>'+perHi+'</b> तक, यानी <b>'+dmy(end)+'</b> तक, कंपनी में काम करूँगा।<br>'+
    'यदि मैं यह अवधि पूरी करने से पहले अपनी ओर से किसी भी कारण से इस्तीफा देता हूँ, नौकरी छोड़ता हूँ या काम बंद करता हूँ, तो मुझे <b>AED '+a+'</b>'+wHi+' की राशि वापस करनी होगी, जो मैंने कंपनी में उसके नियमों के अनुसार काम करने के आधार पर अग्रिम (एडवांस) के रूप में प्राप्त की है। यह राशि कंपनी और मेरे बीच हुए समझौते के अनुसार मेरे वेतन और/या मेरे बकाया भुगतान से काटी जाएगी।<br>'+
    'मैंने यह घोषणा पढ़ और समझ ली है और मैं अपनी स्वतंत्र इच्छा से इस पर हस्ताक्षर करता हूँ।</p>'+
-   '<div class="lsig1">'+sig('Employee signature','توقيع الموظف',e.name)+'<div class="v-th"><em></em><span>Thumb / بصمة</span></div></div>'+
-   '<h3 class="lh"><span>4 · Company</span><span class="ar">الشركة</span></h3>'+
+   '<div class="lsig1">'+sig('Employee signature','توقيع الموظف',e.name)+'<div class="v-th"><em></em><span>Thumb</span></div></div>'+
+   '<h3 class="lh"><span>4 · Company</span></h3>'+
    '<div class="lsigs">'+sig('HR','الموارد البشرية','')+sig('General Manager','المدير العام','Zain Al Abideen')+sig('General Manager','المدير العام','Rakan Alhalabi')+'</div>'+
    '<div class="v-foot"><span>METAPLEX STEEL · HR</span><span>VISA-'+esc(e.empId||'')+' · '+dmy(TODAY)+'</span></div></div>'}
 async function printTermLetter(k,o){const e=byKey(k);if(!e)return;await preloadPhotos([e]);showReport(repTermLetter(e,o||{}),'Termination_Form_'+(e.empId||'')+'.html',_('فورم إنهاء خدمة ','Termination form ')+e.name,false,'A4 portrait')}

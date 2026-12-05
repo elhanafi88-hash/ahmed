@@ -1021,7 +1021,7 @@ function repVisaBond(e,o){o=o||{};const g=SIGNER(),amt=num(o.amt)||7500,mo=o.mon
    'मैंने यह घोषणा पढ़ और समझ ली है और मैं अपनी स्वतंत्र इच्छा से इस पर हस्ताक्षर करता हूँ।</p>'+
    '<div class="lsig1">'+sig('Employee signature','توقيع الموظف',e.name)+'<div class="v-th"><em></em><span>Thumb</span></div></div>'+
    '<h3 class="lh"><span>4 · Company</span></h3>'+
-   '<div class="lsigs">'+sig('HR','الموارد البشرية','')+sig('General Manager','المدير العام','Zain Al Abideen')+sig('General Manager','المدير العام','Rakan Alhalabi')+'</div>'+
+   '<div class="lsigs" style="grid-template-columns:repeat(4,1fr);gap:5mm">'+sig(esc(g.t),'',g.n)+sig('HR','الموارد البشرية','')+sig('General Manager','المدير العام','Zain Al Abideen')+sig('General Manager','المدير العام','Rakan Alhalabi')+'</div>'+
    '<div class="v-foot"><span>METAPLEX STEEL · HR</span><span>VISA-'+esc(e.empId||'')+' · '+dmy(TODAY)+'</span></div></div>'}
 async function printTermLetter(k,o){const e=byKey(k);if(!e)return;await preloadPhotos([e]);showReport(repTermLetter(e,o||{}),'Termination_Form_'+(e.empId||'')+'.html',_('فورم إنهاء خدمة ','Termination form ')+e.name,false,'A4 portrait')}
 function repTermLetter(e,o){o=o||{};const g=SIGNER(),rs=o.reasons||[];

@@ -2443,13 +2443,15 @@ function loadExcelJS(){if(window.ExcelJS)return Promise.resolve();return new Pro
 /* workers for the HR report: the current list + workers who left during / after this month (terminated, resigned, absconded) */
 function hrList(m){const f=S.af,q=f.q.trim().toLowerCase(),first=dstr(m,1),last=dstr(m,monDays(m));
   const inMonth=e=>{const j=ISO_D.test(e.joinDate||'')?e.joinDate:'',l=ISO_D.test(e.lastDay||'')?e.lastDay:'';if(j&&j>last)return false;
-    if(!INACTIVE.has(e.status)||e.status==='On Site')return !INACTIVE.has(e.status);
+    if(!INACTIVE.has(e.status))return true;if(e.status==='On Site')return false;
     if(l)return l>=first;const r=(attDoc(m)||{rows:{}}).rows[e._k];return !!(r&&r.d&&Object.keys(r.d).length)};
   const ok=e=>inMonth(e)&&wtOk(e)&&mIn(f.cat,rcat(e))&&(!q||[e.name,e.empId,e.designation].join(' ').toLowerCase().includes(q));
   const cur=jobGroups(S.emps.filter(e=>!INACTIVE.has(e.status)&&ok(e))).flatMap(g=>g[2]);
   const left=S.emps.filter(e=>INACTIVE.has(e.status)&&e.status!=='On Site'&&ok(e)).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
   return cur.concat(left)}
-async function attHrReport(){const m=S.af.m,list=hrList(m);if(!list.length)return toast(_('القائمة فاضية','The list is empty'));
+let hrBusy=false;
+async function attHrReport(){if(hrBusy)return;hrBusy=true;try{await attHrBuild()}finally{hrBusy=false}}
+async function attHrBuild(){const m=S.af.m,list=hrList(m);if(!list.length)return toast(_('القائمة فاضية','The list is empty'));
   toast(_('جاري تجهيز تقرير الـ HR…','Preparing the HR report…'));
   try{await loadExcelJS()}catch(_e){return toast(_('مكتبة Excel مش محملة، اتأكد من النت واعمل تحديث للصفحة','Excel library did not load, check the connection and refresh'))}
   const n=monDays(m),past=attPastDays(m),r1=v=>Math.round(v*10)/10,first=dstr(m,1);
@@ -2460,17 +2462,21 @@ async function attHrReport(){const m=S.af.m,list=hrList(m);if(!list.length)retur
   const bd={top:{style:'thin',color:{argb:'FFBFBFBF'}},left:{style:'thin',color:{argb:'FFBFBFBF'}},bottom:{style:'thin',color:{argb:'FFBFBFBF'}},right:{style:'thin',color:{argb:'FFBFBFBF'}}};
   const ctr={horizontal:'center',vertical:'middle',wrapText:true},lft={horizontal:'left',vertical:'middle'};
   /* one record per worker per day */
+  const last=dstr(m,n);
   const W=list.map(e=>{const k=e._k,std=stdH(k),days=[];const j=ISO_D.test(e.joinDate||'')?e.joinDate:'',l=ISO_D.test(e.lastDay||'')?e.lastDay:'';
+    const gone=INACTIVE.has(e.status)&&e.status!=='On Site';let implicit=0;
+    if(gone&&!l){const r=(attDoc(m)||{rows:{}}).rows[k],dd=r&&r.d?Object.keys(r.d).filter(x=>r.d[x]==='P').map(Number):[];implicit=dd.length?Math.max(...dd):0}
     for(let d=1;d<=n;d++){const ds=dstr(m,d),[c,auto]=attCell(k,m,d),sun=isFri(m,d),tm=attTime(k,m,d),[w,o]=dayHours(k,m,d);let t;
       if(svcOut(e,m,d)&&(!c||auto))t=(j&&ds<j)?'NJ':'LEFT';
-      else if(c==='P')t=sun?'SUNW':'P';else if(c==='O'||(!c&&sun))t='O';else if(c)t=c;else t=d<=past?'A':'';
+      else if(implicit&&d>implicit&&(!c||auto))t='LEFT';
+      else if(c==='P')t=sun?'SUNW':'P';else if(c==='O'||(!c&&sun))t=sun?'O':'OW';else if(c)t=c;else t=d<=past?'A':'';
       days.push({d,t,tm,w:r1(w),o:r1(o),std})}
     const tot=attRowTot(k,m);
     return {e,days,std,P:days.filter(x=>x.t==='P').length,sun:days.filter(x=>x.t==='SUNW').length,A:days.filter(x=>x.t==='A').length,
-      LS:tot.L+tot.S,U:tot.U,hrs:r1(tot.hrs),ot:r1(tot.otAll),pay:tot.pay,left:INACTIVE.has(e.status)&&e.status!=='On Site'}});
+      LS:tot.L+tot.S,U:tot.U,hrs:r1(tot.hrs),ot:r1(tot.otAll),otMan:r1(tot.ot),pay:tot.pay,left:gone||(!!l&&l<=last),lastD:l||(implicit?dstr(m,implicit):''),noLast:gone&&!l}});
   const wb=new ExcelJS.Workbook();wb.creator='METAPLEX HR';
   const S1=wb.addWorksheet('Summary - الملخص',{properties:{tabColor:{argb:'FF'+NAVY}},views:[{state:'frozen',xSplit:2,ySplit:8,showGridLines:false}],pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
-  const S2=wb.addWorksheet('Daily - الحضور اليومي',{properties:{tabColor:{argb:'FF'+TEAL}},views:[{state:'frozen',xSplit:3,ySplit:4,showGridLines:false}],pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
+  const S2=wb.addWorksheet('Daily - الحضور اليومي',{properties:{tabColor:{argb:'FF'+TEAL}},views:[{state:'frozen',xSplit:3,ySplit:4,showGridLines:false}],pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});S2.pageSetup.printTitlesRow='3:4';
   const S3=wb.addWorksheet('Check In-Out - الدخول والخروج',{properties:{tabColor:{argb:'FFC55A11'}},views:[{state:'frozen',ySplit:4,showGridLines:false}],pageSetup:{orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0}});
   const S4=wb.addWorksheet('Legend - دليل الألوان',{properties:{tabColor:{argb:'FF70AD47'}},views:[{showGridLines:false}]});
   const title=(ws,rng,txt,sz)=>{ws.mergeCells(rng);const c=ws.getCell(rng.split(':')[0]);c.value=txt;c.font=fn({bold:true,size:sz||15,color:WHITE});c.fill=fl(NAVY);c.alignment=ctr;ws.getRow(c.row).height=32};
@@ -2487,24 +2493,27 @@ async function attHrReport(){const m=S.af.m,list=hrList(m);if(!list.length)retur
     ['E4:F4','Overtime hours\nساعات إضافية',{formula:'L'+TOT,result:r1(W.reduce((a,x)=>a+x.ot,0))},'#,##0.0','C55A11'],
     ['G4:H4','Absent days\nأيام الغياب',{formula:'H'+TOT,result:W.reduce((a,x)=>a+x.A,0)},'0','C00000'],
     ['I4:K4','Payable days\nأيام مستحقة',{formula:'M'+TOT,result:W.reduce((a,x)=>a+x.pay,0)},'#,##0','548235'],
-    ['L4:P4','Terminated / left\nانتهاء خدمة',{formula:'COUNTIF(N'+R1+':N'+RN+',"Terminated*")',result:W.filter(x=>x.left).length},'0','7030A0']];
+    ['L4:P4','Left / terminated\nانتهاء خدمة',{formula:'COUNTA(P'+R1+':P'+RN+')',result:W.filter(x=>x.left).length},'0','7030A0']];
   for(const [rng,lab,val,nf,col] of kp){const [a,b]=rng.split(':'),va=a.replace('4','5'),vb=b.replace('4','5');S1.mergeCells(rng);S1.mergeCells(va+':'+vb);
     const c=S1.getCell(a);c.value=lab;c.font=fn({bold:true,size:9,color:WHITE});c.fill=fl(col);c.alignment=ctr;
     const v=S1.getCell(va);v.value=val;v.numFmt=nf;v.font=fn({bold:true,size:20,color:col});v.fill=fl('F7F9FC');v.alignment=ctr;
     v.border={left:{style:'medium',color:{argb:'FF'+col}},right:{style:'medium',color:{argb:'FF'+col}},bottom:{style:'medium',color:{argb:'FF'+col}}}}
-  S1.getRow(4).height=30;S1.getRow(5).height=40;
+  S1.pageSetup.printTitlesRow='8:8';S1.getRow(4).height=30;S1.getRow(5).height=40;
   S1.mergeCells('A7:P7');S1.getCell('A7').value='Worker details  ·  تفاصيل العمال';S1.getCell('A7').font=fn({bold:true,size:11,color:NAVY});
-  const H1=['#','Worker Name\nاسم العامل','Code\nالكود','Job\nالوظيفة','Type\nالنوع','Days worked\n(Mon–Sat)\nأيام العمل','Sundays worked\nأيام أحد','Absent\nغياب','Leave / Sick\nإجازة / مرضي','Unpaid\nبدون أجر','Total hours\nإجمالي الساعات','Overtime hours\nساعات إضافية','Payable days\nأيام مستحقة','Status\nالحالة','Joining date\nتاريخ الانضمام','Last day\nآخر يوم'];
+  const H1=['#','Worker Name\nاسم العامل','Code\nالكود','Job\nالوظيفة','Type\nالنوع','Days worked\n(Mon–Sat)\nأيام العمل','Sundays worked\nأيام أحد','Absent\nغياب','Leave / Sick\nإجازة / مرضية','Unpaid\nبدون أجر','Total hours\nإجمالي الساعات','Overtime hours\nساعات إضافية','Payable days\nأيام مستحقة','Status\nالحالة','Joining date\nتاريخ الانضمام','Last day\nآخر يوم'];
   H1.forEach((h,i)=>hdr(S1.getCell(HDR,i+1),h));S1.getRow(HDR).height=48;
   const toD=s=>{if(!ISO_D.test(s||''))return null;const [y,mo,d]=s.split('-').map(Number);return new Date(Date.UTC(y,mo-1,d))};
-  W.forEach((x,i)=>{const r=R1+i,e=x.e,st=x.left?'Terminated':(x.A+x.U>0?'Has absences':'OK');
-    const vals=[i+1,e.name||'',e.empId||'',e.designation||'',isSup(e)?'Supplier':'Company',x.P,x.sun,x.A,x.LS,x.U,x.hrs,x.ot,x.pay,st,toD(e.joinDate),x.left?toD(e.lastDay):null];
+  const lvLbl=e=>({Resigned:'Resigned',Absconded:'Absconded'})[e.status]||'Terminated';
+  W.forEach((x,i)=>{const r=R1+i,e=x.e,abs=x.A+x.U>0,st=x.left?lvLbl(e)+(x.noLast?' – last day missing':abs?' – has absences':''):(abs?'Has absences':'OK');
+    const vals=[i+1,e.name||'',e.empId||'',e.designation||'',isSup(e)?'Supplier':'Company',x.P,x.sun,x.A,x.LS,x.U,x.hrs,x.ot,x.pay,st,toD(e.joinDate),x.left?toD(x.lastD):null];
     vals.forEach((v,j)=>{const c=S1.getCell(r,j+1);c.value=v;c.border=bd;c.font=fn({bold:j===1});c.alignment=[1,3].includes(j)?lft:ctr;if(i%2)c.fill=fl('F2F6FB');
       if(j===10||j===11)c.numFmt='#,##0.0;-#,##0.0;-';else if(j>=5&&j<=12)c.numFmt='0;-0;-';else if(j>=14)c.numFmt='dd/mm/yyyy'});
     if(x.A>0)S1.getCell(r,8).font=fn({bold:true,color:'C00000'});
     if(x.ot>=20){S1.getCell(r,12).fill=fl('F8CBAD');S1.getCell(r,12).font=fn({bold:true,color:'833C0B'})}else if(x.ot>0)S1.getCell(r,12).fill=fl('FCE4D6');
     S1.getCell(r,13).font=fn({bold:true,color:'0000FF'});
-    const sc=S1.getCell(r,14);sc.font=fn({bold:true,color:st==='OK'?'006100':st==='Terminated'?'7030A0':'9C0006'});sc.fill=fl(st==='OK'?'C6EFCE':st==='Terminated'?'E4DFEC':'FFC7CE');
+    const sc=S1.getCell(r,14);sc.font=fn({bold:true,color:st==='OK'?'006100':x.left?'7030A0':'9C0006'});sc.fill=fl(st==='OK'?'C6EFCE':x.noLast?'FFFF00':x.left?'E4DFEC':'FFC7CE');
+    if(x.noLast)S1.getCell(r,16).note='Last day is not set in the worker profile – taken as the last day marked present. Set it in the profile so payroll stops deducting the days after it.';
+    if(x.otMan)S1.getCell(r,12).note='Includes '+x.otMan+' h manual overtime entered on the attendance page.';
     if(x.left)S1.getCell(r,16).font=fn({bold:true,color:'7030A0'});S1.getRow(r).height=20});
   S1.mergeCells('A'+TOT+':E'+TOT);S1.getCell('A'+TOT).value='TOTAL  ·  الإجمالي';
   for(let c=1;c<=16;c++){const cc=S1.getCell(TOT,c);cc.font=fn({bold:true,size:11,color:WHITE});cc.fill=fl(NAVY);cc.border=bd;cc.alignment=ctr}
@@ -2512,8 +2521,8 @@ async function attHrReport(){const m=S.af.m,list=hrList(m);if(!list.length)retur
   for(const [col,key] of sumK){const c=S1.getCell(col+TOT);c.value={formula:'SUM('+col+R1+':'+col+RN+')',result:r1(W.reduce((a,x)=>a+x[key],0))};c.numFmt=(key==='hrs'||key==='ot')?'#,##0.0':'#,##0'}
   S1.getRow(TOT).height=24;
   const nt=TOT+2;S1.mergeCells('A'+nt+':P'+nt);const ncell=S1.getCell('A'+nt);
-  ncell.value='Notes: Overtime = hours above the standard shift on a working day + every hour worked on Sunday (Sunday with no times = '+SUN_OT+' h). Days before the joining date and after the last day are not counted. A past working day with no record after joining = Absent. Payable days (blue) = the same figure used by payroll. Workers who left are paid only for the days they worked.';
-  ncell.font=fn({italic:true,size:9,color:'595959'});ncell.alignment={wrapText:true,vertical:'top'};S1.getRow(nt).height=42;
+  ncell.value='Notes: Overtime = hours above the standard shift on a working day + every hour worked on Sunday (Sunday with no times = '+SUN_OT+' h). Days before the joining date and after the last day are not counted. Absent includes past working days after joining that have no record (on the attendance page these are the empty past days). Overtime includes any manual overtime entered on the attendance page. Payable days (blue) = the same figure sent to payroll. Workers who left are paid for the days they worked plus Sundays up to their last day.'+(m===TODAY.slice(0,7)?' Month in progress: figures are up to '+dmy(TODAY)+'.':'');
+  ncell.font=fn({italic:true,size:9,color:'595959'});ncell.alignment={wrapText:true,vertical:'top'};S1.getRow(nt).height=54;
   [5,34,11,15,10,12,11,9,11,9,13,13,12,15,13,12].forEach((w,i)=>S1.getColumn(i+1).width=w);
   /* ===== Daily ===== */
   const D0=4,LC=D0+n-1;
@@ -2524,7 +2533,7 @@ async function attHrReport(){const m=S.af.m,list=hrList(m);if(!list.length)retur
   const CL={P:['C6EFCE','006100'],OT:['00B050','FFFFFF'],SUNW:['00B050','FFFFFF'],A:['FF0000','FFFFFF'],O:['D9D9D9','595959'],L:['BDD7EE','1F3864'],S:['D9C3E9','5B2C83'],U:['FCE4D6','C55A11'],NJ:['F2F2F2','BFBFBF'],LEFT:['E4DFEC','7030A0']};
   W.forEach((x,i)=>{const r=5+i,e=x.e;[i+1,e.name||'',(e.empId?e.empId+' · ':'')+(e.designation||'')].forEach((v,j)=>{const c=S2.getCell(r,j+1);c.value=v;c.border=bd;c.font=fn({size:9,bold:j===1,color:x.left&&j===1?'7030A0':undefined});c.alignment=j?lft:ctr;if(i%2)c.fill=fl('F2F2F2')});
     x.days.forEach(y=>{const c=S2.getCell(r,D0+y.d-1);c.border=bd;c.alignment=ctr;c.font=fn({size:9});let key=y.t;
-      if(y.t==='P'||y.t==='SUNW'){c.value=y.w;if(y.t==='P'&&y.o>0)key='OT'}else c.value=({O:'OFF',NJ:'–',LEFT:'LEFT'})[y.t]||y.t||null;
+      if(y.t==='P'||y.t==='SUNW'){c.value=y.w;if(y.t==='P'&&y.o>0)key='OT'}else{c.value=({O:'OFF',OW:'OFF',NJ:'–',LEFT:'LEFT'})[y.t]||y.t||null;if(y.t==='OW')key='O'}
       const cc=CL[key];if(cc){c.fill=fl(cc[0]);c.font=fn({size:9,bold:key!=='NJ',color:cc[1]})}});
     S2.getRow(r).height=18});
   S2.getColumn(1).width=4;S2.getColumn(2).width=34;S2.getColumn(3).width=22;
@@ -2532,10 +2541,10 @@ async function attHrReport(){const m=S.af.m,list=hrList(m);if(!list.length)retur
   title(S3,'A1:I1','METAPLEX · Check-in / Check-out Times · '+mName+'  |  مواعيد الدخول والخروج');
   sub(S3,'A2:I2','One row per worker per day (from joining date to last day). Use the filter arrows to show one worker or one date. Check-in after 07:15 AM is shown in red.');
   ['Date\nالتاريخ','Day\nاليوم','Worker Name\nاسم العامل','Code\nالكود','Status\nالحالة','Check-in\nدخول','Check-out\nخروج','Hours\nالساعات','Overtime\nإضافي'].forEach((h,i)=>hdr(S3.getCell(4,i+1),h));S3.getRow(4).height=34;
-  const STX={P:'Present',SUNW:'Worked on Sunday',A:'Absent',O:'Day off (Sunday)',L:'Leave',S:'Sick leave',U:'Unpaid leave'};
-  const SCL={Present:['C6EFCE','006100'],'Present – no punch':['E2EFDA','375623'],'Worked on Sunday':['00B050','FFFFFF'],Absent:['FF0000','FFFFFF'],'Day off (Sunday)':['D9D9D9','595959'],Leave:['BDD7EE','1F3864'],'Sick leave':['D9C3E9','5B2C83'],'Unpaid leave':['FCE4D6','C55A11']};
+  const STX={P:'Present',SUNW:'Worked on Sunday',A:'Absent',O:'Day off (Sunday)',OW:'Day off',L:'Leave',S:'Sick leave',U:'Unpaid leave'};
+  const SCL={Present:['C6EFCE','006100'],'Present – no punch':['E2EFDA','375623'],'Worked on Sunday':['00B050','FFFFFF'],Absent:['FF0000','FFFFFF'],'Day off (Sunday)':['D9D9D9','595959'],'Day off':['D9D9D9','595959'],Leave:['BDD7EE','1F3864'],'Sick leave':['D9C3E9','5B2C83'],'Unpaid leave':['FCE4D6','C55A11']};
   const tv=t=>{const [h,mi]=t.split(':').map(Number);return (h*60+mi)/1440};let r3=5;let hS=0,oS=0;
-  W.forEach((x,i)=>{const band=i%2?'EEF3FA':'FFFFFF';x.days.forEach(y=>{if(y.t==='NJ'||y.t==='LEFT'||y.t==='')return;
+  W.forEach((x,i)=>{const band=i%2?'EEF3FA':'FFFFFF';x.days.forEach(y=>{if(y.t==='NJ'||y.t==='LEFT'||y.t===''||(m===TODAY.slice(0,7)&&y.d>past))return;
       let st=STX[y.t]||y.t;if(y.t==='P'&&!y.tm)st='Present – no punch';const worked=y.t==='P'||y.t==='SUNW';
       const vals=[new Date(Date.UTC(+m.slice(0,4),+m.slice(5)-1,y.d)),WDL[pd(dstr(m,y.d)).getDay()],x.e.name||'',x.e.empId||'',st,y.tm?tv(y.tm.i):null,y.tm?tv(y.tm.o):null,worked?y.w:null,worked?y.o:null];
       if(worked){hS+=y.w;oS+=y.o}
@@ -2544,9 +2553,10 @@ async function attHrReport(){const m=S.af.m,list=hrList(m);if(!list.length)retur
       const sc=SCL[st];if(sc){S3.getCell(r3,5).fill=fl(sc[0]);S3.getCell(r3,5).font=fn({bold:true,color:sc[1]})}
       if(y.tm&&tmin(y.tm.i)>7*60+15)S3.getCell(r3,6).font=fn({bold:true,color:'C00000'});
       if(worked&&y.o>0)S3.getCell(r3,9).font=fn({bold:true,color:'C55A11'});
+      if(worked&&!y.w){S3.getCell(r3,8).fill=fl('FFFF00');S3.getCell(r3,8).font=fn({bold:true,color:'9C0006'})}
       if(y.t==='A')for(let j=1;j<=4;j++)S3.getCell(r3,j).font=fn({bold:true,color:'C00000'});
       r3++})});
-  const TL=r3-1;S3.autoFilter={from:'A4',to:'I'+TL};
+  S3.pageSetup.printTitlesRow='4:4';const TL=r3-1;S3.autoFilter={from:'A4',to:'I'+TL};
   S3.mergeCells('A'+r3+':G'+r3);S3.getCell('A'+r3).value='TOTAL (changes with the filter)  ·  الإجمالي حسب الفلتر';
   for(let c=1;c<=9;c++){const cc=S3.getCell(r3,c);cc.font=fn({bold:true,size:11,color:WHITE});cc.fill=fl(NAVY);cc.border=bd;cc.alignment=ctr}
   S3.getCell('H'+r3).value={formula:'SUBTOTAL(109,H5:H'+TL+')',result:r1(hS)};S3.getCell('I'+r3).value={formula:'SUBTOTAL(109,I5:I'+TL+')',result:r1(oS)};
@@ -2557,7 +2567,11 @@ async function attHrReport(){const m=S.af.m,list=hrList(m);if(!list.length)retur
   [['8 / 10','C6EFCE','006100','Working day – number = hours worked','يوم عمل – الرقم = عدد الساعات'],['11.2','00B050','FFFFFF','Working day with overtime (more than the shift)','يوم عمل فيه ساعات إضافية'],
    ['A','FF0000','FFFFFF','Absent','غياب'],['OFF','D9D9D9','595959','Sunday – weekly day off','عطلة الأحد'],['L','BDD7EE','1F3864','Leave','إجازة'],['S','D9C3E9','5B2C83','Sick leave','إجازة مرضية'],
    ['U','FCE4D6','C55A11','Unpaid leave','إجازة بدون أجر'],['–','F2F2F2','BFBFBF','Before joining date – not counted','قبل تاريخ الانضمام – لا يُحسب'],['LEFT','E4DFEC','7030A0','After last day (service ended) – not counted','بعد انتهاء الخدمة – لا يُحسب'],
-   ['OK','C6EFCE','006100','Status: full attendance','الحالة: حضور كامل'],['Has absences','FFC7CE','9C0006','Status: has absent days','الحالة: عنده أيام غياب'],['Terminated','E4DFEC','7030A0','Status: service ended – paid for days worked only','الحالة: انتهاء خدمة – يُحسب له الأيام اللي اشتغلها']]
+   ['OK','C6EFCE','006100','Status: full attendance','الحالة: حضور كامل'],['Has absences','FFC7CE','9C0006','Status: has absent days','الحالة: عنده أيام غياب'],['Terminated','E4DFEC','7030A0','Status: service ended – paid for days worked + Sundays up to last day','الحالة: انتهاء خدمة – يُحسب له أيام الشغل + أيام الأحد لحد آخر يوم'],
+   ['… last day missing','FFFF00','9C0006','Status: worker left but no last day in the profile – please set it','الحالة: العامل ساب ومفيش "آخر يوم" في ملفه – سجّله'],
+   ['Present – no punch','E2EFDA','375623','Check In-Out: present, no in/out time (normal shift)','حاضر من غير بصمة – يُحسب دوام عادي'],
+   ['07:25 AM','FFFFFF','C00000','Check In-Out: check-in after 07:15 AM (late)','دخول بعد 7:15 الصبح (تأخير)'],
+   ['0.0','FFFF00','9C0006','Check In-Out: 0-hour punch – please check','بصمة صفر ساعات – محتاجة مراجعة']]
    .forEach(([k,bg,fg,en,ar],i)=>{const r=4+i;const a=S4.getCell(r,1);a.value=k;a.fill=fl(bg);a.font=fn({bold:true,color:fg});a.alignment=ctr;S4.getCell(r,2).value=en;S4.getCell(r,3).value=ar;
      S4.getCell(r,3).alignment={horizontal:'right',vertical:'middle'};for(let c=1;c<=3;c++){S4.getCell(r,c).border=bd;if(c>1)S4.getCell(r,c).font=fn()}S4.getRow(r).height=22});
   S4.getColumn(1).width=20;S4.getColumn(2).width=46;S4.getColumn(3).width=44;

@@ -2717,10 +2717,10 @@ function repTimeSheetRange(k,from,to,flt){const e=byKey(k),sh=SHIFT(),end=shiftE
   const t={P:0,sun:0,A:0,LS:0,U:0,none:0,hrs:0,ot:0,days:0,shown:0};const abs=[];let rows='';
   for(let ds=from;ds<=to;ds=addDays(ds,1)){const m=ds.slice(0,7),d=+ds.slice(8);const [c,auto]=attCell(k,m,d);const tm=attTime(k,m,d);const [w,o]=dayHours(k,m,d);const sun=isFri(m,d);const fut=ds>TODAY;
     t.days++;const out=svcOut(e,m,d)&&(!c||auto);
-    if(!out){if(c==='P'){if(sun)t.sun++;else t.P++}else if(c==='A'){t.A++;abs.push(d+'/'+(+m.slice(5)))}else if(c==='L'||c==='S')t.LS++;else if(c==='U')t.U++;else if(!c&&ds<TODAY)t.none++;t.hrs+=w;t.ot+=o}
-    if(flt&&!(flt==='P'?c==='P':flt==='A'?c==='A':flt==='L'?(c==='L'||c==='S'||c==='U'):flt==='OT'?o>0:flt==='none'?(!c&&!out&&ds<TODAY):true))continue;t.shown++;
+    if(!out){if(c==='P'){if(sun)t.sun++;else t.P++}else if(c==='A'){t.A++;abs.push(d+'/'+(+m.slice(5))+(from.slice(0,4)!==to.slice(0,4)?'/'+m.slice(0,4):''))}else if(c==='L'||c==='S')t.LS++;else if(c==='U')t.U++;else if(!c&&ds<TODAY)t.none++;t.hrs+=w;t.ot+=o}
+    if(flt&&!(flt==='P'?c==='P':flt==='A'?c==='A':flt==='L'?(!out&&(c==='L'||c==='S'||c==='U')):flt==='OT'?o>0:flt==='none'?(!c&&!out&&ds<TODAY):true))continue;t.shown++;
     const inT=c==='P'?(tm?tm.i:sh.s):'',outT=c==='P'?(tm?tm.o:(sun?SUN_END:end)):'';
-    const note=out?_('خارج الخدمة','Out of service'):c==='P'&&sun?_('شغل يوم راحة · كله إضافي','Worked on day off · all OT'):c==='P'&&!tm?_('دوام عادي','Normal shift'):c==='P'&&o>0?_('إضافي','Overtime'):c==='P'&&w<stdH(k)?_('خرج بدري','Left early'):auto&&c==='O'?'':auto&&c?_('من الإجازات','From leaves'):(!c&&!fut?_('مش متسجل','Not recorded'):'');
+    const note=out?_('خارج الخدمة','Out of service'):c==='P'&&sun?_('شغل يوم راحة · كله إضافي','Worked on day off · all OT'):c==='P'&&!tm?_('دوام عادي','Normal shift'):c==='P'&&o>0?_('إضافي','Overtime'):c==='P'&&w<stdH(k)?_('خرج بدري','Left early'):auto&&c==='O'?'':auto&&c==='A'?_('معملش تشك إن','No check-in'):auto&&c?_('من الإجازات','From leaves'):(!c&&!fut?_('مش متسجل','Not recorded'):'');
     rows+='<tr class="ts-'+(c||(fut?'f':'x'))+(sun?' fri':'')+'"><td class="ltr">'+dmy(ds)+'</td><td class="ltr">'+pd(ds).toLocaleDateString('en-GB',{weekday:'short'})+'</td><td class="k'+c+'">'+(c?'<b>'+c+'</b> '+esc(L(st[c])):'')+'</td><td class="ltr">'+esc(hm12(inT))+'</td><td class="ltr">'+esc(hm12(outT))+'</td><td class="ltr">'+(w?hfmt(w):'')+'</td><td class="ltr ot">'+(o?hfmt(o):'')+'</td><td class="nt">'+esc(note)+'</td></tr>'}
   t.hrs=Math.round(t.hrs*10)/10;t.ot=Math.round(t.ot*10)/10;
   const one=from===to;const per=one?'<span class="ltr">'+dmy(from)+'</span> · '+pd(from).toLocaleDateString('en-GB',{weekday:'long'}):_('من ','From ')+'<span class="ltr">'+dmy(from)+'</span>'+_(' لحد ',' to ')+'<span class="ltr">'+dmy(to)+'</span> · '+t.days+' '+_('يوم','days');
@@ -3173,7 +3173,7 @@ const ACT={
     const fl=val('ptflt');
     if(md==='d'){const d=val('ptd');if(!ISO_D.test(d))return toast(_('اختار اليوم','Pick a day'));return printTimeSheetRange(t.dataset.k,d,d,fl)}
     if(md==='r'){let f=val('ptf'),to=val('ptt');if(!ISO_D.test(f)||!ISO_D.test(to))return toast(_('اختار من يوم ولحد يوم','Pick the from and to days'));if(f>to)[f,to]=[to,f];
-      if((pd(to)-pd(f))/864e5>366)return toast(_('أقصى مدة سنة','The longest range is one year'));
+      if(Math.round((pd(to)-pd(f))/864e5)>365)return toast(_('أقصى مدة سنة','The longest range is one year'));
       if(!fl&&f.slice(8)==='01'&&f.slice(0,7)===to.slice(0,7)&&+to.slice(8)===monDays(f.slice(0,7)))return printTimeSheets([t.dataset.k],f.slice(0,7));
       return printTimeSheetRange(t.dataset.k,f,to,fl)}
     const m=val('ptm')||TODAY.slice(0,7);if(fl)return printTimeSheetRange(t.dataset.k,m+'-01',dstr(m,monDays(m)),fl);printTimeSheets([t.dataset.k],m)},

@@ -2426,17 +2426,22 @@ function attSum(k,m){const doc=attDoc(m);if(!doc||!Object.keys(doc.rows).length)
 const ATT_LEFT=new Set(['Resigned','Terminated','Absconded']);
 const attIsLeft=e=>ATT_LEFT.has(e.status);
 function attHasData(k,m,d){const r=(attDoc(m)||{rows:{}}).rows[k];if(!r)return false;if(d)return !!((r.d&&r.d[d])||(r.t&&r.t[d]));return !!((r.d&&Object.keys(r.d).length)||(r.t&&Object.keys(r.t).length)||num(r.ot))}
-function attLeftIn(e,m,date){if(!attIsLeft(e))return false;const j=ISO_D.test(e.joinDate||'')?e.joinDate:'',l=ISO_D.test(e.lastDay||'')?e.lastDay:'';
-  if(date){if(attHasData(e._k,m,+date.slice(8)))return true;return !!l&&l>=date&&(!j||j<=date)}
-  if(attHasData(e._k,m))return true;return !!l&&l>=m+'-01'&&(!j||j<=dstr(m,monDays(m)))}
-const leftPill=e=>attIsLeft(e)?' '+pill('bad',tr('status',e.status||'')+(ISO_D.test(e.lastDay||'')?' · '+_('آخر يوم ','last day ')+dmy(e.lastDay):'')):'';
+function attLeftIn(e,m,date){if(!attIsLeft(e))return false;const j=ISO_D.test(e.joinDate||'')?e.joinDate:'',l=effLast(e);
+  if(!l)return date?attHasData(e._k,m,+date.slice(8)):attHasData(e._k,m);
+  if(date)return l>=date&&(!j||j<=date);return l>=m+'-01'&&(!j||j<=dstr(m,monDays(m)))}
+const leftPill=e=>attIsLeft(e)?' '+pill('bad',tr('status',e.status||'')+(effLast(e)?' · '+_('آخر يوم ','last day ')+dmy(effLast(e))+(lastIsGuess(e)?' ('+_('من الحضور','from attendance')+')':''):'')):'';
 function attBase(){const f=S.af,m=f.m,date=f.view==='day'?attDayDate():'';return active().concat(S.emps.filter(e=>attLeftIn(e,m,date)))}
 function attList(){const f=S.af,q=f.q.trim().toLowerCase();const bk=f.book?new Set(bookKeys()):null;return jobGroups(attBase().filter(e=>wtOk(e)&&(!bk||bk.has(e._k))&&mIn(f.cat,rcat(e))&&(!q||[e.name,e.empId,e.designation].join(' ').toLowerCase().includes(q)))).flatMap(g=>g[2])}
 /* days that already passed (today excluded) - an empty one counts as absent */
 const attPastDays=m=>{const cur=TODAY.slice(0,7);return m<cur?monDays(m):m===cur?(+TODAY.slice(8))-1:0};
 /* day d of month m is before the joining date or after the last day (out of service) */
 const ISO_D=/^\d{4}-\d{2}-\d{2}$/;
-function svcOut(e,m,d){if(!e)return false;const ds=dstr(m,d),j=ISO_D.test(e.joinDate||'')?e.joinDate:'',l=ISO_D.test(e.lastDay||'')?e.lastDay:'';
+/* last working day: the recorded one; for a worker who left without one, the last day he actually worked (present / clocked) in attendance */
+let _lwd=null,_lwdT=0;
+function lastWorked(k){if(!_lwd||Date.now()-_lwdT>1000){_lwd=new Map();_lwdT=Date.now();for(const m of Object.keys(S.att||{})){const rows=(S.att[m]||{}).rows||{};for(const kk in rows){const r=rows[kk];if(!r)continue;let mx=0;for(const d in (r.d||{}))if(r.d[d]==='P'&&+d>mx)mx=+d;for(const d in (r.t||{}))if(r.t[d]&&+d>mx)mx=+d;if(mx){const ds=dstr(m,mx);if(!_lwd.has(kk)||_lwd.get(kk)<ds)_lwd.set(kk,ds)}}}}return _lwd.get(k)||''}
+const effLast=e=>!e?'':ISO_D.test(e.lastDay||'')?e.lastDay:(ATT_LEFT.has(e.status)?lastWorked(e._k):'');
+const lastIsGuess=e=>!!e&&!ISO_D.test(e.lastDay||'')&&ATT_LEFT.has(e.status)&&!!lastWorked(e._k);
+function svcOut(e,m,d){if(!e)return false;const ds=dstr(m,d),j=ISO_D.test(e.joinDate||'')?e.joinDate:'',l=effLast(e);
   return !!((j&&ds<j)||(l&&(!j||l>=j)&&ds>l))}
 /* out-of-service days are deducted from the 30 (Sundays too); a day with a manual mark is never skipped.
    when part of the month is out of service, pay never exceeds the calendar days in service and never drops below days worked */
@@ -2471,7 +2476,7 @@ function cellHtml(k,m,d){const [c,auto]=attCell(k,m,d);const t=c?acode(c)[2]:'';
 function loadExcelJS(){if(window.ExcelJS)return Promise.resolve();return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';sc.onload=res;sc.onerror=()=>rej(new Error('ExcelJS'));document.head.appendChild(sc)})}
 /* workers for the HR report: the current list + workers who left during / after this month (terminated, resigned, absconded) */
 function hrList(m){const f=S.af,q=f.q.trim().toLowerCase(),first=dstr(m,1),last=dstr(m,monDays(m));
-  const inMonth=e=>{const j=ISO_D.test(e.joinDate||'')?e.joinDate:'',l=ISO_D.test(e.lastDay||'')?e.lastDay:'';if(j&&j>last)return false;
+  const inMonth=e=>{const j=ISO_D.test(e.joinDate||'')?e.joinDate:'',l=effLast(e);if(j&&j>last)return false;
     if(!INACTIVE.has(e.status))return true;if(e.status==='On Site')return false;
     if(l)return l>=first;const r=(attDoc(m)||{rows:{}}).rows[e._k];return !!(r&&r.d&&Object.keys(r.d).length)};
   const ok=e=>inMonth(e)&&wtOk(e)&&mIn(f.cat,rcat(e))&&(!q||[e.name,e.empId,e.designation].join(' ').toLowerCase().includes(q));
@@ -2492,7 +2497,7 @@ async function attHrBuild(){const m=S.af.m,list=hrList(m);if(!list.length)return
   const ctr={horizontal:'center',vertical:'middle',wrapText:true},lft={horizontal:'left',vertical:'middle'};
   /* one record per worker per day */
   const last=dstr(m,n);
-  const W=list.map(e=>{const k=e._k,std=stdH(k),days=[];const j=ISO_D.test(e.joinDate||'')?e.joinDate:'',l=ISO_D.test(e.lastDay||'')?e.lastDay:'';
+  const W=list.map(e=>{const k=e._k,std=stdH(k),days=[];const j=ISO_D.test(e.joinDate||'')?e.joinDate:'',l=effLast(e);
     const gone=INACTIVE.has(e.status)&&e.status!=='On Site';let implicit=0;
     if(gone&&!l){const r=(attDoc(m)||{rows:{}}).rows[k],dd=r&&r.d?Object.keys(r.d).filter(x=>r.d[x]==='P').map(Number):[];implicit=dd.length?Math.max(...dd):0}
     for(let d=1;d<=n;d++){const ds=dstr(m,d),[c,auto]=attCell(k,m,d),sun=isFri(m,d),tm=attTime(k,m,d),[w,o]=dayHours(k,m,d);let t;
@@ -2719,7 +2724,7 @@ function repTimeSheet(k,m){m=m||S.af.m;const n=monDays(m),e=byKey(k),t=attRowTot
     return '<tr class="ts-'+(c||(fut?'f':'x'))+(sun?' fri':'')+'"><td class="ltr">'+dmy(date)+'</td><td class="ltr">'+pd(date).toLocaleDateString('en-GB',{weekday:'short'})+'</td><td class="k'+c+'">'+(c?'<b>'+c+'</b> '+esc(L(st[c])):'')+'</td><td class="ltr">'+esc(hm12(inT))+'</td><td class="ltr">'+esc(hm12(outT))+'</td><td class="ltr">'+(w?hfmt(w):'')+'</td><td class="ltr ot">'+(o?hfmt(o):'')+'</td><td class="nt">'+esc(note)+'</td></tr>'}).join('');
   const absDays=Array.from({length:n},(_x,i)=>i+1).filter(d=>attCell(k,m,d)[0]==='A').map(d=>d+'/'+(+m.slice(5)));
   return rShell(rHead(_('كشف حضور وساعات العامل','Worker Attendance Sheet')+' · '+esc(monthName(m)),'')+
-   '<div class="ts-who">'+rAv(e,'tav')+'<div><div class="ts-nm">'+esc(e.name)+'</div><div class="ts-mt"><span class="ltr">'+esc(e.empId||'—')+'</span> · '+esc(e.designation||'')+(e.joinDate?' · '+_('تاريخ التعيين ','Joined ')+'<span class="ltr">'+dmy(e.joinDate)+'</span>':'')+(ISO_D.test(e.lastDay||'')?' · '+_('آخر يوم شغل ','Last day ')+'<span class="ltr">'+dmy(e.lastDay)+'</span>':'')+(attIsLeft(e)?' · <b style="color:#b42318">'+esc(tr('status',e.status||''))+'</b>':'')+(e.room?' · '+_('غرفة ','Room ')+esc(e.room):'')+'</div></div><div class="ts-sh"><span>'+_('الدوام','Shift')+'</span><b class="ltr">7 AM – '+hm12(end)+'</b><small>'+_('بريك ','Break ')+sh.b+' '+_('د','min')+' · '+hfmt(stdH(k))+' '+_('ساعة','h')+'</small></div></div>'+
+   '<div class="ts-who">'+rAv(e,'tav')+'<div><div class="ts-nm">'+esc(e.name)+'</div><div class="ts-mt"><span class="ltr">'+esc(e.empId||'—')+'</span> · '+esc(e.designation||'')+(e.joinDate?' · '+_('تاريخ التعيين ','Joined ')+'<span class="ltr">'+dmy(e.joinDate)+'</span>':'')+(effLast(e)?' · '+_('آخر يوم شغل ','Last day ')+'<span class="ltr">'+dmy(effLast(e))+'</span>'+(lastIsGuess(e)?' ('+_('من الحضور','from attendance')+')':''):'')+(attIsLeft(e)?' · <b style="color:#b42318">'+esc(tr('status',e.status||''))+'</b>':'')+(e.room?' · '+_('غرفة ','Room ')+esc(e.room):'')+'</div></div><div class="ts-sh"><span>'+_('الدوام','Shift')+'</span><b class="ltr">7 AM – '+hm12(end)+'</b><small>'+_('بريك ','Break ')+sh.b+' '+_('د','min')+' · '+hfmt(stdH(k))+' '+_('ساعة','h')+'</small></div></div>'+
    '<div class="boxes ts-b"><div><b>'+t.P+'</b><span>'+_('أيام حضور','Days present')+'</span></div><div><b>'+t.sun+'</b><span>'+_('أيام راحة اشتغلها','Days off worked')+'</span></div><div class="'+(t.A?'bad':'')+'"><b>'+t.A+'</b><span>'+_('أيام غياب','Days absent')+'</span></div>'+(t.none?'<div class="bad"><b>'+t.none+'</b><span>'+_('مش متسجل · بيتخصم','Not recorded · deducted')+'</span></div>':'')+'<div><b>'+(t.L+t.S)+'</b><span>'+_('إجازة / مرضي','Leave / sick')+'</span></div><div><b>'+t.U+'</b><span>'+_('بدون راتب','Unpaid')+'</span></div><div><b>'+hfmt(t.hrs)+'</b><span>'+_('ساعات الشغل','Hours worked')+'</span></div><div class="ot"><b>'+hfmt(t.otAll)+'</b><span>'+_('ساعات إضافي','Overtime hours')+'</span></div><div class="pay"><b>'+t.pay+'</b><span>'+_('أيام مستحقة للراتب','Payable days')+'</span></div></div>'+
    (absDays.length?'<div class="ts-abs">'+_('أيام الغياب: ','Absent on: ')+'<b class="ltr">'+absDays.join(' · ')+'</b></div>':'')+
    '<table class="rtab slim tsheet"><thead><tr><th>'+_('التاريخ','Date')+'</th><th>'+_('اليوم','Day')+'</th><th>'+_('الحالة','Status')+'</th><th>'+_('من الساعة','From')+'</th><th>'+_('لحد الساعة','To')+'</th><th>'+_('ساعات','Hours')+'</th><th>'+_('إضافي','OT')+'</th><th>'+_('ملاحظة','Note')+'</th></tr></thead><tbody>'+rows+
@@ -2741,7 +2746,7 @@ function repTimeSheetRange(k,from,to,flt){const e=byKey(k),sh=SHIFT(),end=shiftE
   const FL={P:_('الأيام اللي اشتغلها','Worked days'),A:_('أيام الغياب','Absent days'),L:_('الإجازات والمرضي وبدون راتب','Leave / sick / unpaid'),OT:_('أيام فيها إضافي','Days with overtime'),none:_('أيام مش متسجلة','Not recorded days')};
   const per2=per+(flt&&FL[flt]?' · <b>'+FL[flt]+' ('+t.shown+')</b>':'');if(flt&&!t.shown)rows='<tr><td colspan="8" style="text-align:center;color:#5a6878;padding:10px">'+_('مفيش أيام في الفترة دي','No days in this period')+'</td></tr>';
   return rShell(rHead((one?_('كشف حضور العامل ليوم','Worker Attendance · One Day'):_('كشف حضور وساعات العامل','Worker Attendance Sheet')),per2)+
-   '<div class="ts-who">'+rAv(e,'tav')+'<div><div class="ts-nm">'+esc(e.name)+'</div><div class="ts-mt"><span class="ltr">'+esc(e.empId||'—')+'</span> · '+esc(e.designation||'')+(e.joinDate?' · '+_('تاريخ التعيين ','Joined ')+'<span class="ltr">'+dmy(e.joinDate)+'</span>':'')+(ISO_D.test(e.lastDay||'')?' · '+_('آخر يوم شغل ','Last day ')+'<span class="ltr">'+dmy(e.lastDay)+'</span>':'')+(attIsLeft(e)?' · <b style="color:#b42318">'+esc(tr('status',e.status||''))+'</b>':'')+(e.room?' · '+_('غرفة ','Room ')+esc(e.room):'')+'</div></div><div class="ts-sh"><span>'+_('الدوام','Shift')+'</span><b class="ltr">7 AM – '+hm12(end)+'</b><small>'+_('بريك ','Break ')+sh.b+' '+_('د','min')+' · '+hfmt(stdH(k))+' '+_('ساعة','h')+'</small></div></div>'+
+   '<div class="ts-who">'+rAv(e,'tav')+'<div><div class="ts-nm">'+esc(e.name)+'</div><div class="ts-mt"><span class="ltr">'+esc(e.empId||'—')+'</span> · '+esc(e.designation||'')+(e.joinDate?' · '+_('تاريخ التعيين ','Joined ')+'<span class="ltr">'+dmy(e.joinDate)+'</span>':'')+(effLast(e)?' · '+_('آخر يوم شغل ','Last day ')+'<span class="ltr">'+dmy(effLast(e))+'</span>'+(lastIsGuess(e)?' ('+_('من الحضور','from attendance')+')':''):'')+(attIsLeft(e)?' · <b style="color:#b42318">'+esc(tr('status',e.status||''))+'</b>':'')+(e.room?' · '+_('غرفة ','Room ')+esc(e.room):'')+'</div></div><div class="ts-sh"><span>'+_('الدوام','Shift')+'</span><b class="ltr">7 AM – '+hm12(end)+'</b><small>'+_('بريك ','Break ')+sh.b+' '+_('د','min')+' · '+hfmt(stdH(k))+' '+_('ساعة','h')+'</small></div></div>'+
    '<div class="boxes ts-b"><div><b>'+t.P+'</b><span>'+_('أيام حضور','Days present')+'</span></div><div><b>'+t.sun+'</b><span>'+_('أيام راحة اشتغلها','Days off worked')+'</span></div><div class="'+(t.A?'bad':'')+'"><b>'+t.A+'</b><span>'+_('أيام غياب','Days absent')+'</span></div>'+(t.none?'<div class="bad"><b>'+t.none+'</b><span>'+_('مش متسجل','Not recorded')+'</span></div>':'')+'<div><b>'+t.LS+'</b><span>'+_('إجازة / مرضي','Leave / sick')+'</span></div><div><b>'+t.U+'</b><span>'+_('بدون راتب','Unpaid')+'</span></div><div><b>'+hfmt(t.hrs)+'</b><span>'+_('ساعات الشغل','Hours worked')+'</span></div><div class="ot"><b>'+hfmt(t.ot)+'</b><span>'+_('ساعات إضافي','Overtime hours')+'</span></div></div>'+
    (abs.length&&!one?'<div class="ts-abs">'+_('أيام الغياب: ','Absent on: ')+'<b class="ltr">'+abs.join(' · ')+'</b></div>':'')+
    '<table class="rtab slim tsheet"><thead><tr><th>'+_('التاريخ','Date')+'</th><th>'+_('اليوم','Day')+'</th><th>'+_('الحالة','Status')+'</th><th>'+_('من الساعة','From')+'</th><th>'+_('لحد الساعة','To')+'</th><th>'+_('ساعات','Hours')+'</th><th>'+_('إضافي','OT')+'</th><th>'+_('ملاحظة','Note')+'</th></tr></thead><tbody>'+rows+

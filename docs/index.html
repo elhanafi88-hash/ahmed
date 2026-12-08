@@ -2427,7 +2427,7 @@ const ATT_LEFT=new Set(['Resigned','Terminated','Absconded']);
 const attIsLeft=e=>ATT_LEFT.has(e.status);
 function attHasData(k,m,d){const r=(attDoc(m)||{rows:{}}).rows[k];if(!r)return false;if(d)return !!((r.d&&r.d[d])||(r.t&&r.t[d]));return !!((r.d&&Object.keys(r.d).length)||(r.t&&Object.keys(r.t).length)||num(r.ot))}
 function attLeftIn(e,m,date){if(!attIsLeft(e))return false;const j=ISO_D.test(e.joinDate||'')?e.joinDate:'',l=effLast(e);
-  if(!l)return date?attHasData(e._k,m,+date.slice(8)):attHasData(e._k,m);
+  if(date?attHasData(e._k,m,+date.slice(8)):attHasData(e._k,m))return true;if(!l)return false;
   if(date)return l>=date&&(!j||j<=date);return l>=m+'-01'&&(!j||j<=dstr(m,monDays(m)))}
 const leftPill=e=>attIsLeft(e)?' '+pill('bad',tr('status',e.status||'')+(effLast(e)?' · '+_('آخر يوم ','last day ')+dmy(effLast(e))+(lastIsGuess(e)?' ('+_('من الحضور','from attendance')+')':''):'')):'';
 function attBase(){const f=S.af,m=f.m,date=f.view==='day'?attDayDate():'';return active().concat(S.emps.filter(e=>attLeftIn(e,m,date)))}
@@ -2436,12 +2436,12 @@ function attList(){const f=S.af,q=f.q.trim().toLowerCase();const bk=f.book?new S
 const attPastDays=m=>{const cur=TODAY.slice(0,7);return m<cur?monDays(m):m===cur?(+TODAY.slice(8))-1:0};
 /* day d of month m is before the joining date or after the last day (out of service) */
 const ISO_D=/^\d{4}-\d{2}-\d{2}$/;
-/* last working day: the recorded one; for a worker who left without one, the last day he actually worked (present / clocked) in attendance */
-let _lwd=null,_lwdT=0;
-function lastWorked(k){if(!_lwd||Date.now()-_lwdT>1000){_lwd=new Map();_lwdT=Date.now();for(const m of Object.keys(S.att||{})){const rows=(S.att[m]||{}).rows||{};for(const kk in rows){const r=rows[kk];if(!r)continue;let mx=0;for(const d in (r.d||{}))if(r.d[d]==='P'&&+d>mx)mx=+d;for(const d in (r.t||{}))if(r.t[d]&&+d>mx)mx=+d;if(mx){const ds=dstr(m,mx);if(!_lwd.has(kk)||_lwd.get(kk)<ds)_lwd.set(kk,ds)}}}}return _lwd.get(k)||''}
+/* last working day: the recorded one; for a worker who left without one, the last day with any manual mark or clock time in attendance */
+let _lwd=null,_lwdT=0,_lwdSrc=null;const lwdReset=()=>{_lwd=null};
+function lastWorked(k){if(!_lwd||_lwdSrc!==S.att||Date.now()-_lwdT>1000){_lwd=new Map();_lwdT=Date.now();_lwdSrc=S.att;for(const m of Object.keys(S.att||{})){const rows=(S.att[m]||{}).rows||{};for(const kk in rows){const r=rows[kk];if(!r)continue;let mx=0;for(const d in (r.d||{}))if(r.d[d]&&+d>mx)mx=+d;for(const d in (r.t||{}))if(r.t[d]&&+d>mx)mx=+d;if(mx){const ds=dstr(m,mx);if(!_lwd.has(kk)||_lwd.get(kk)<ds)_lwd.set(kk,ds)}}}}return _lwd.get(k)||''}
 const effLast=e=>!e?'':ISO_D.test(e.lastDay||'')?e.lastDay:(ATT_LEFT.has(e.status)?lastWorked(e._k):'');
 const lastIsGuess=e=>!!e&&!ISO_D.test(e.lastDay||'')&&ATT_LEFT.has(e.status)&&!!lastWorked(e._k);
-function svcOut(e,m,d){if(!e)return false;const ds=dstr(m,d),j=ISO_D.test(e.joinDate||'')?e.joinDate:'',l=effLast(e);
+function svcOut(e,m,d){if(!e)return false;const ds=dstr(m,d),j=ISO_D.test(e.joinDate||'')?e.joinDate:'',l=effLast(e);if(!l&&ATT_LEFT.has(e.status))return true;
   return !!((j&&ds<j)||(l&&(!j||l>=j)&&ds>l))}
 /* out-of-service days are deducted from the 30 (Sundays too); a day with a manual mark is never skipped.
    when part of the month is out of service, pay never exceeds the calendar days in service and never drops below days worked */
@@ -2627,8 +2627,8 @@ function renderAtt(v){const f=S.af,m=f.m,n=monDays(m),doc=attDoc(m),list=attList
     Array.from({length:n},(_x,i)=>i+1).map(d=>'<td class="at-c'+(isFri(m,d)?' fri':'')+(d===today?' tdy':'')+'" data-act="acell" data-k="'+k+'" data-d="'+d+'">'+cellHtml(k,m,d)+'</td>').join('')+
     attTotCells(k,m).replace('<td class="at-pay">','<td><input type="number" class="pin at-ot" min="0" step="any" data-aot="'+k+'" value="'+(doc&&doc.rows[k]&&doc.rows[k].ot?num(doc.rows[k].ot):'')+'"></td><td class="at-pay">')+'</tr>'}).join('')+
    '</tbody></table></div></section>'}
-function attSet(k,d,code){const m=S.af.m,doc=attDoc(m,true);const r=doc.rows[k]=doc.rows[k]||{d:{},ot:''};r.d=r.d||{};if(code==='X'||!code){delete r.d[d];if(r.t)delete r.t[d]}else{r.d[d]=code;if(code!=='P'&&r.t)delete r.t[d]}}
-function attSetTime(k,d,i,o){const m=S.af.m,doc=attDoc(m,true);const r=doc.rows[k]=doc.rows[k]||{d:{},ot:''};r.d=r.d||{};r.t=r.t||{};if(!i||!o){delete r.t[d];return}r.t[d]={i,o};r.d[d]='P'}
+function attSet(k,d,code){lwdReset();const m=S.af.m,doc=attDoc(m,true);const r=doc.rows[k]=doc.rows[k]||{d:{},ot:''};r.d=r.d||{};if(code==='X'||!code){delete r.d[d];if(r.t)delete r.t[d]}else{r.d[d]=code;if(code!=='P'&&r.t)delete r.t[d]}}
+function attSetTime(k,d,i,o){lwdReset();const m=S.af.m,doc=attDoc(m,true);const r=doc.rows[k]=doc.rows[k]||{d:{},ot:''};r.d=r.d||{};r.t=r.t||{};if(!i||!o){delete r.t[d];return}r.t[d]={i,o};r.d[d]='P'}
 function attPaintRow(k){const m=S.af.m,tr_=document.querySelector('tr[data-k="'+k+'"]');if(!tr_)return;
   for(const td of tr_.querySelectorAll('td.at-c'))td.innerHTML=cellHtml(k,m,+td.dataset.d);
   const t=attRowTot(k,m),tds=tr_.querySelectorAll('.at-t');tds[0].textContent=t.P;tds[1].textContent=t.sun;tds[2].textContent=t.A;tds[3].textContent=t.L+t.S;tds[4].textContent=t.U;tds[5].textContent=hfmt(t.hrs);tds[6].textContent=hfmt(t.otT);tr_.querySelector('.at-pay').textContent=t.pay}

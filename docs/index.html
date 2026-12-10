@@ -702,7 +702,8 @@ function listOf(name,field){return uniqSorted([...(S.lists[name]||[]),...S.emps.
 function opts(values,cur,map,emptyLabel){let h=emptyLabel!=null?'<option value="">'+esc(emptyLabel)+'</option>':'';const vs=[...values];if(cur&&!vs.includes(cur))vs.push(cur);for(const v of vs)h+='<option value="'+esc(v)+'"'+(v===cur?' selected':'')+'>'+esc(map?tr(map,v):v)+'</option>';return h}
 function newKey(p){return p+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 function canWrite(){if(!S.db){toast(_('الحفظ غير متاح في هذا العرض','Saving is not available in this view'));return false}return true}
-async function putEmp(e){const old=byKey(e._k);if(old&&old.status==='On Site'&&e.status!=='On Site'&&ISO_D.test(e.siteFrom||'')){const lim=ISO_D.test(e.lastDay||'')&&e.lastDay<TODAY?e.lastDay:addDays(TODAY,-1);if(e.siteFrom<=lim)e.siteLog=[...(e.siteLog||[]),{from:e.siteFrom,to:lim,loc:e.location||old.location||''}];delete e.siteFrom;delete e.siteNote}
+async function putEmp(e){const old=byKey(e._k);if(old&&old.status==='On Site'&&e.status!=='On Site'&&ISO_D.test(e.siteFrom||'')){const lim=ISO_D.test(e.lastDay||'')&&e.lastDay<TODAY?e.lastDay:addDays(TODAY,-1);if(e.siteFrom<=lim)e.siteLog=[...(e.siteLog||[]),{from:e.siteFrom,to:lim,loc:e.location||old.location||''}];delete e.siteFrom;delete e.siteNote;if(!ATT_LEFT.has(e.status)&&(e.location||'')===(old.location||''))e.location='Factory'}
+  if(e.status==='On Site'&&(!old||old.status!=='On Site')&&!ISO_D.test(e.siteFrom||''))e.siteFrom=TODAY;
   const {_k,...data}=e;await S.db.collection('employees').doc(_k).set(data)}
 function logPush(e,t){e.log=[...(e.log||[]),{d:TODAY,t}]}
 function panel(title,extra,body,flush){return '<section class="panel"><div class="panel-h"><h3>'+title+'</h3><span class="sp"></span>'+(extra||'')+'</div>'+(flush?body:'<div class="panel-b">'+body+'</div>')+'</section>'}
@@ -1990,11 +1991,14 @@ function payTotals(){const doc=S.payroll[S.pay.month];if(!doc)return;const rows=
   const f=$('#paytot');if(f)f.innerHTML='<tr><td></td><td><b>'+_('الإجمالي','Total')+'</b></td><td></td><td class="num">'+money(T.mb)+'</td><td class="num">'+money(T.ma)+'</td><td class="num">'+money(T.mb+T.ma)+'</td><td></td><td class="num">'+hfmt(Math.round(T.oh*10)/10)+'</td><td class="num">'+money(T.ot)+'</td><td class="num">'+money(T.bo)+'</td><td class="num">'+money(T.d)+'</td><td class="num">'+money(T.ad)+'</td><td class="num netc">'+money(T.net)+'</td></tr>';
   return T}
 let paySaveT=null,paySaving=false,payDirty=false;
-const payDirtyM=new Set(),payPendM=new Set();
+const payDirtyM=new Set(),payPendM=new Set();let payFail=0;
+/* failed save: retry with back-off; tell the user once (and every 5th time); a permission error is not retried */
+function saveRetry(n,err,fn,setT){const perm=err&&/permission/i.test(err.code||err.message||'');if(perm){toast(_('مش مسموح لك تحفظ — التعديلات لسه على الجهاز ده بس. حدّث الصفحة أو سجّل دخول تاني.','Not allowed to save — edits are only on this device. Reload or sign in again.'),8000);return}
+  if(n===1||n%5===0)toast(ERRSAVE()+' · '+_('هنحاول تاني','will retry'));setT(setTimeout(fn,Math.min(60000,5000*2**(n-1))))}
 function schedulePaySave(){payDirty=true;payDirtyM.add(S.pay.month);clearTimeout(paySaveT);paySaveT=setTimeout(flushPay,700)}
 async function flushPay(){if(paySaving||!payDirty||!S.db)return;paySaving=true;payDirty=false;const ms=[...payDirtyM];payDirtyM.clear();ms.forEach(m=>payPendM.add(m));let bad=false;
-  for(const m of ms){try{if(S.payroll[m])await S.db.collection('payroll').doc(m).set(S.payroll[m])}catch(err){payDirtyM.add(m);bad=true}finally{payPendM.delete(m)}}
-  paySaving=false;if(bad){payDirty=true;toast(ERRSAVE()+' · '+_('هنحاول تاني','will retry'));clearTimeout(paySaveT);paySaveT=setTimeout(flushPay,5000);return}if(payDirty)flushPay()}
+  let er=null;for(const m of ms){try{if(S.payroll[m])await S.db.collection('payroll').doc(m).set(S.payroll[m])}catch(err){payDirtyM.add(m);bad=true;er=err}finally{payPendM.delete(m)}}
+  paySaving=false;if(bad){payDirty=true;payFail++;clearTimeout(paySaveT);saveRetry(payFail,er,flushPay,t=>paySaveT=t);return}payFail=0;if(payDirty)flushPay()}
 async function savePayDoc(m){if(!canWrite())return;try{await S.db.collection('payroll').doc(m).set(S.payroll[m])}catch(err){toast(ERRSAVE())}}
 
 /* ---------- bonuses ---------- */
@@ -2425,14 +2429,14 @@ function renderProfile(v){const k=location.hash.slice(3),e=byKey(k);
 const ACODES=[['P',['حاضر','Present'],'ok'],['A',['غائب','Absent'],'bad'],['O',['راحة (الأحد)','Day off (Sun)'],'mut'],['L',['إجازة','Leave'],'info'],['S',['مرضي','Sick'],'warn'],['U',['بدون راتب','Unpaid'],'pur'],['M',['في الموقع','At site'],'info']];
 const acode=c=>ACODES.find(x=>x[0]===c);
 const LVCODE={'Annual Leave':'L','Sick Leave':'S','Emergency Leave':'L','Unpaid Leave':'U'};
-let attT=null,attSaving=false,attDirty=false,kSaving=false;
+let attT=null,attSaving=false,attDirty=false,kSaving=false,attFail=0;const attPendM=new Set();
 function attDoc(m,create){if(!S.att[m]&&create)S.att[m]={month:m,rows:{}};const d=S.att[m];if(d)d.rows=d.rows||{};return d}
 /* every edited month is remembered and saved, even if the user moved to another month before the save ran */
 const attDirtyM=new Set();
 function attSave(){attDirty=true;attDirtyM.add(S.af.m);clearTimeout(attT);attT=setTimeout(attFlush,700)}
-async function attFlush(){if(attSaving||!attDirty||!S.db)return;attSaving=true;attDirty=false;const ms=[...attDirtyM];attDirtyM.clear();let bad=false;
-  for(const m of ms){if(!S.att[m])continue;try{await S.db.collection('attendance').doc(m).set(S.att[m])}catch(e){attDirtyM.add(m);bad=true}}attSaving=false;
-  if(bad){attDirty=true;toast(ERRSAVE()+' · '+_('هنحاول تاني','will retry'));clearTimeout(attT);attT=setTimeout(attFlush,5000);return}if(attDirty)attFlush()}
+async function attFlush(){if(attSaving||!attDirty||!S.db)return;attSaving=true;attDirty=false;const ms=[...attDirtyM];attDirtyM.clear();ms.forEach(m=>attPendM.add(m));let bad=false,er=null;
+  for(const m of ms){try{if(S.att[m])await S.db.collection('attendance').doc(m).set(S.att[m])}catch(e){attDirtyM.add(m);bad=true;er=e}finally{attPendM.delete(m)}}attSaving=false;
+  if(bad){attDirty=true;attFail++;clearTimeout(attT);saveRetry(attFail,er,attFlush,t=>attT=t);return}attFail=0;if(attDirty)attFlush()}
 const monDays=m=>{const [y,mm]=m.split('-').map(Number);return new Date(y,mm,0).getDate()};
 const dstr=(m,d)=>m+'-'+pad(d);
 const OFFDAY=0,SUN_END='13:00',SUN_OT=6;const isFri=(m,d)=>pd(dstr(m,d)).getDay()===OFFDAY;
@@ -3433,7 +3437,7 @@ renderChrome();
   const rawDb=db;let dbw=rawDb;try{dbw=fwd(rawDb,{collection:n=>{const c=rawDb.collection(n);return fwd(c,{doc:id=>wRef(c.doc(id))})},doc:pth=>wRef(rawDb.doc(pth))})}catch(err){dbw=rawDb}
   db=dbw;
   S.db=db;const got={e:false,l:false,c:false,p:false,b:false};
-  db.collection('attendance').onSnapshot(s=>{if(attSaving||attDirty||attDirtyM.size||kSaving)return;const A={};for(const d of s.docs)A[d.id]=JSON.parse(JSON.stringify(d.data()));S.att=A;if(S.ready&&route()==='att'){const ae=document.activeElement;if(!(ae&&ae.dataset&&(ae.dataset.aot||ae.dataset.atd||ae.dataset.ate)))render()}},()=>{});
+  db.collection('attendance').onSnapshot(s=>{if(kSaving)return;const A={};for(const d of s.docs)A[d.id]=JSON.parse(JSON.stringify(d.data()));for(const m in S.att)if(attDirtyM.has(m)||attPendM.has(m)||(m===S.af.m&&(attSaving||attDirty)))A[m]=S.att[m];S.att=A;if(S.ready&&route()==='att'){const ae=document.activeElement;if(!(ae&&ae.dataset&&(ae.dataset.aot||ae.dataset.atd||ae.dataset.ate)))render()}},()=>{});
   db.collection('cash').onSnapshot(s=>{S.cash=s.docs.map(d=>({_k:d.id,...d.data()}));if(S.ready)refresh()},()=>{});
   db.doc('drafts/raises').onSnapshot(s=>{if(rvSaving||rvDirty)return;S.rv=s.exists?JSON.parse(JSON.stringify(s.data())):null;if(S.ready&&route()==='pay'&&S.pay.tab==='review'){const ae=document.activeElement;if(!(ae&&ae.dataset&&ae.dataset.rv))render()}},()=>{});
   const done=()=>{if(got.e&&got.l&&got.c&&got.p&&got.b)S.ready=true;if(S.ready)refresh()};

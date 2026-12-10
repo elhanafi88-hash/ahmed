@@ -836,7 +836,7 @@ function renderHome(v){
     al.length?'<div class="list">'+al.slice(0,10).map(a=>'<button class="al '+a.state+'" data-act="open" data-k="'+a.e._k+'"><i></i><div><div class="nm">'+esc(a.e.name)+newPill(a.e)+'</div><div class="sub">'+L(a.d.l)+' · '+(a.e.empId?esc(a.e.empId):_('بدون رقم','No ID'))+'</div></div><div class="when"><b>'+dLabel(a.n)+'</b><div class="sub">'+fmt(a.date)+'</div></div></button>').join('')+'</div>':'<div class="empty"><b>'+_('لا توجد تنبيهات','No alerts')+'</b>'+_('كل المستندات المسجلة سارية.','All recorded documents are valid.')+'</div>',true)+
    '<div class="stack">'+
     panel(_('في إجازة الآن','On leave now'),'<a class="link" href="#leaves">'+_('الإجازات','Leaves')+'</a>',
-     L1.length?'<div class="list">'+L1.slice(0,6).map(l=>{const e=byKey(l.empKey)||{name:'—'};const late=l.to<TODAY;return '<button class="al '+(late?'bad':'info')+'" data-act="open" data-k="'+esc(l.empKey)+'"><i></i><div><div class="nm">'+esc(e.name)+newPill(e)+'</div><div class="sub">'+esc(tr('leaveType',l.type))+'</div></div><div class="when"><b>'+(late?_('متأخر عن العودة','Overdue return'):_('يعود','Returns')+' '+dmy(addDays(l.to,1)))+'</b></div></button>'}).join('')+'</div>':'<div class="empty" style="padding:18px">'+_('لا أحد في إجازة الآن.','No one is on leave.')+'</div>',true)+
+     L1.length?'<div class="list">'+L1.slice(0,6).map(l=>{const e=byKey(l.empKey)||{name:'—'};const late=leaveLate(l)>0,due=!late&&l.to<TODAY;return '<button class="al '+(late?'bad':due?'warn':'info')+'" data-act="open" data-k="'+esc(l.empKey)+'"><i></i><div><div class="nm">'+esc(e.name)+newPill(e)+'</div><div class="sub">'+esc(tr('leaveType',l.type))+'</div></div><div class="when"><b>'+(late?_('متأخر عن العودة ','Overdue · ')+nDays(leaveLate(l)):due?_('ميعاد رجوعه النهارده','Due back today'):_('يعود','Returns')+' '+dmy(addDays(l.to,1)))+'</b></div></button>'}).join('')+'</div>':'<div class="empty" style="padding:18px">'+_('لا أحد في إجازة الآن.','No one is on leave.')+'</div>',true)+
     panel(_('بيانات ناقصة','Missing data'),'<span class="count">'+_('اضغط للعرض','Click to view')+'</span>',
      miss.length?'<div class="dq">'+miss.map(([key,m,n])=>'<button data-act="miss" data-v="'+key+'"><span>'+L(m.l)+'</span><b>'+n+'</b></button>').join('')+'</div>':'<div class="empty" style="padding:18px">'+_('كل البيانات مكتملة.','All data complete.')+'</div>',true)+
    '</div>'+
@@ -913,7 +913,10 @@ function renderDocs(v){const df=S.df;const rows=docRows();const groups=groupDocR
    groups.map(g=>'<tr class="row" data-act="open" data-k="'+g.e._k+'"><td><div class="nm">'+esc(g.e.name)+newPill(g.e)+'</div>'+idHtml(g.e)+'</td><td>'+ln(g,r=>L(r.d.l))+'</td><td>'+ln(g,r=>fmt(r.date))+'</td><td>'+ln(g,r=>r.date?dLabel(r.n):'<span class="muted">'+_('غير مسجل','Not recorded')+'</span>')+'</td><td>'+ln(g,r=>r.date?pill(r.state,stateTxt(r.state)):pill('warn',_('ناقص','Missing')))+'</td><td class="sub">'+esc(tr('visaStatus',g.e.visaStatus||''))+'</td></tr>').join('')+'</tbody></table>':'<div class="empty"><b>'+_('لا توجد مستندات بهذا الفلتر','No documents for this filter')+'</b>'+_('جرّب نطاقًا آخر.','Try another range.')+'</div>')+'</div></section>'}
 
 /* ---------- leaves ---------- */
-function leaveState(l){if(l.returned)return['',_('عاد ','Returned ')+dmy(l.returned)];if(l.from>TODAY)return['info',_('قادمة','Upcoming')];if(l.to<TODAY)return['bad',_('متأخر عن العودة','Overdue return')];return['warn',_('جارية','Ongoing')]}
+/* days late back from leave: due back the day after `to`; late days = full days missed after that (today not counted until it passes; for a closed leave, up to the day before return) */
+function leaveLate(l){if(!l||!l.to)return 0;return Math.max(0,span(l.to,l.returned||TODAY)-2)}
+const nDays=n=>LANG==='en'?n+(n===1?' day':' days'):n===2?'يومين':n+' '+(n>=3&&n<=10?'أيام':'يوم');
+function leaveState(l){const lt=leaveLate(l);if(l.returned)return[lt?'warn':'',_('عاد ','Returned ')+dmy(l.returned)+(lt?' · '+_('متأخر ','late ')+nDays(lt):'')];if(l.from>TODAY)return['info',_('قادمة','Upcoming')];if(lt)return['bad',_('متأخر عن العودة ','Overdue return · ')+nDays(lt)];if(l.to<TODAY)return['warn',_('ميعاد رجوعه النهارده','Due back today')];return['warn',_('جارية','Ongoing')]}
 /*LEAVEFORM*/
 function nextLeaveNo(){const m=S.leaves.map(l=>parseInt(String(l.no||'').replace(/\D/g,''),10)).filter(n=>n>0);return 'LV-'+String((m.length?Math.max(...m):S.leaves.length)+1).padStart(3,'0')}
 function leaveNo(l){if(l.no)return l.no;const all=[...S.leaves].sort((a,b)=>(a.created||a.from||'').localeCompare(b.created||b.from||'')||a._k.localeCompare(b._k));const i=all.findIndex(x=>x._k===l._k);return 'LV-'+String(i+1).padStart(3,'0')}
@@ -946,7 +949,7 @@ function repLeave(l){const e=byKey(l.empKey)||{name:''},g=SIGNER();const days=sp
    '<div class="ldec">'+box(false)+'Approved <span class="ar">موافقة</span>'+box(false)+'Rejected <span class="ar">مرفوض</span>'+box(false)+'Approved with changes <span class="ar">موافقة مع تعديل</span></div>'+
    '<div class="lsigs">'+sig('Supervisor','المشرف','')+sig('Prepared by','إعداد',g.n)+sig('Management','الإدارة','')+'</div>'+
    '<h3 class="lh"><span>5 · Return to work</span><em>For office use · للاستخدام الإداري</em><span class="ar">العودة من الإجازة</span></h3>'+
-   '<div class="lgrid c4">'+f('Actual return date','تاريخ العودة الفعلي',l.returned?dmy(l.returned):'','w2')+f('Days late','أيام التأخير','','w2')+'</div>'+
+   '<div class="lgrid c4">'+f('Actual return date','تاريخ العودة الفعلي',l.returned?dmy(l.returned):'','w2')+f('Days late','أيام التأخير',l.returned?String(leaveLate(l)):'','w2')+'</div>'+
    '<div class="lsigs">'+sig('Employee','الموظف','')+sig('Supervisor','المشرف','')+sig('HR','الموارد البشرية',g.n)+'</div>'+
    '<div class="v-foot"><span>METAPLEX STEEL · HR</span><span>'+esc(leaveNo(l))+' · '+dmy(TODAY)+'</span></div></div>'}
 async function printTerm(k){const e=byKey(k);if(!e)return;await preloadPhotos([e]);showReport(repTerm(e),'Clearance_Form_'+(e.empId||'')+'.html',_('فورم كليرانس ','Clearance form ')+e.name,false,'A4 portrait')}
@@ -1149,7 +1152,7 @@ function repOffer(o){const nm=(o.sal?o.sal+' ':'')+o.name,total=o.basic+o.hous+o
 
 function leaveDays(l){const end=l.returned&&l.returned<=l.to?addDays(l.returned,-1):l.to;return end<l.from?0:span(l.from,end)}
 function renderLeaves(v){const Ls=S.leaves.filter(l=>gOk(byKey(l.empKey))).sort((a,b)=>b.from.localeCompare(a.from));
-  const now=Ls.filter(l=>!l.returned&&l.from<=TODAY&&l.to>=TODAY),late=Ls.filter(l=>!l.returned&&l.to<TODAY),up=Ls.filter(l=>!l.returned&&l.from>TODAY);
+  const now=Ls.filter(l=>!l.returned&&l.from<=TODAY&&!leaveLate(l)),late=Ls.filter(l=>!l.returned&&leaveLate(l)>0),up=Ls.filter(l=>!l.returned&&l.from>TODAY);
   const lk=kfOf('lv');const show=lk?(lk==='now'?now:lk==='late'?late:lk==='up'?up:Ls.filter(l=>l.from.startsWith(THIS_YEAR))):S.lf.show==='open'?Ls.filter(l=>!l.returned):Ls;
   v.innerHTML='<div class="head"><h2>'+_('الإجازات','Leaves')+'</h2><span class="sp"></span><button class="btn pri" data-act="newleave">+ '+_('تسجيل إجازة','Record leave')+'</button></div>'+
   '<div class="kpis">'+kpi('kt',now.length,_('في إجازة الآن','On leave now'),'lv','now')+kpi('kr',late.length,_('متأخر عن العودة','Overdue return'),'lv','late')+kpi('ka',up.length,_('إجازات قادمة','Upcoming'),'lv','up')+kpi('kb',Ls.filter(l=>l.from.startsWith(THIS_YEAR)).length,_('إجازات سنة ','Leaves in ')+THIS_YEAR,'lv','yr')+'</div>'+kfBar('lv',show.length)+

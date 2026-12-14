@@ -1550,6 +1550,8 @@ const REP_CSS=`.rp.ofl{padding:0;width:210mm;background:none;box-shadow:none;fon
 .rp .rav.tav{width:11mm;height:13mm;border-radius:1mm;font-size:10px;border:1px solid #d3dae1}
 .rp td.tph{padding:2px 4px;width:13mm}
 .rp .rav.tav.sm{width:8.5mm;height:10mm;font-size:8px}
+.rp .rtab.stk{table-layout:fixed;width:100%}.rp .rtab.stk th{font-size:10px;padding:4px 3px}.rp .rtab.stk td{height:17mm;padding:1px 4px;font-size:10.5px}.rp .rtab.stk tr.grp-h td{height:auto}.rp .rtab.stk tr{break-inside:avoid;page-break-inside:avoid}.rp .rtab.stk .rav.tav{width:13mm;height:15.5mm}
+.rp .stk-top{display:flex;gap:8mm;margin:2mm 0 3mm;font-size:11px}.rp .stk-top span{flex:1;border-bottom:1px solid #1a222c;padding-bottom:1mm}
 .rp .rtab.slim td{padding:2px 5px;font-size:10px}
 .rp .rtab td{vertical-align:middle}
 .rp tr.grp td{background:#e8f0f7;color:#1C5A8A;font-size:11px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -2108,12 +2110,20 @@ async function regPut(e){const {_k,...data}=e;await S.db.collection('employees')
 function boardAll(){return active().filter(e=>e.status!=='Pending Joining'&&!e.regHide&&(S.board.ph!=='y'||e.photo)&&mIn(S.board.cat,rcat(e)))}
 function boardList(){return boardAll().filter(gOk)}
 function renderBoard(v){const b=S.board;const list=boardList();
-  v.innerHTML='<div class="head"><h2>'+_('سجل صور العمال','Worker photo register')+'</h2><span class="count">'+list.length+' '+_('عامل','workers')+'</span><span class="sp"></span><button class="btn'+(b.edit?' pri':'')+'" data-act="regedit">'+(b.edit?_('تم، عرض الكشف','Done, show register'):_('تعديل الترتيب والمناصب','Edit order & positions'))+'</button><button class="btn'+(b.edit?'':' pri')+'" data-act="repboard">'+_('تحميل للطباعة (A3)','Download for printing (A3)')+'</button></div>'+
+  v.innerHTML='<div class="head"><h2>'+_('سجل صور العمال','Worker photo register')+'</h2><span class="count">'+list.length+' '+_('عامل','workers')+'</span><span class="sp"></span><button class="btn'+(b.edit?' pri':'')+'" data-act="regedit">'+(b.edit?_('تم، عرض الكشف','Done, show register'):_('تعديل الترتيب والمناصب','Edit order & positions'))+'</button><button class="btn" data-act="repstore" title="'+_('كشف فيه صورة واسم وكود كل عامل، وقدامه خانات الصنف والعدد والتاريخ وتوقيع العامل','A sheet with each worker\'s photo, name and code, with columns for item, qty, date and the worker\'s signature')+'">'+_('سجل استلام المخزن','Store issue register')+'</button><button class="btn'+(b.edit?'':' pri')+'" data-act="repboard">'+_('تحميل للطباعة (A3)','Download for printing (A3)')+'</button></div>'+
   '<div class="toolbar">'+catSel('bdcat',b.cat)+'<select id="bdph"><option value="">'+_('كل العمال الحاليين','All current workers')+'</option><option value="y"'+(b.ph==='y'?' selected':'')+'>'+_('اللي ليهم صورة بس','With photo only')+'</option></select><span class="muted">'+_('التقسيم بالوظيفة بالترتيب: الإدارة (موظف)، ثم التصنيع (الفبريكيتور)، اللحامين، الألمنيوم، المشغلين، الدهانين، المساعدين، السواقين (عامل). العمال الجداد مش بيظهروا لحد ما يباشروا.','Grouped by job title: management (employee), then fabricators, welders, aluminium, operators, painters, helpers, drivers (worker). New workers appear once they join.')+'</span></div>'+
   (b.edit?regEditor(list):'<div class="paperwrap" id="boardwrap"><div class="empty"><b>'+_('جاري تجهيز الصور…','Preparing photos…')+'</b></div></div>');
   if(b.edit)return;
   const tok=S.board.tok=(S.board.tok||0)+1;
   preloadPhotos(list).then(()=>{if(S.board.tok!==tok)return;const w=$('#boardwrap');if(w)w.innerHTML=repRegister(list)})}
+function repStore(list){
+  const w=['7mm','17mm','16mm','','24mm','','11mm','16mm','28mm'];
+  const H=['#',_('الصورة','Photo'),_('الكود','Code'),_('الاسم','Name'),_('المهنة','Designation'),_('الصنف المستلم','Item received'),_('العدد','Qty'),_('التاريخ','Date'),_('توقيع العامل','Worker signature')];
+  return rShell(rHead(_('سجل استلام المخزن','Store Issue Register'),list.length+' '+_('عامل','workers'))+
+   '<div class="stk-top"><span>'+_('أمين المخزن: ','Storekeeper: ')+'</span><span>'+_('الفترة / التاريخ: ','Period / date: ')+'</span></div>'+
+   '<table class="rtab stk"><colgroup>'+w.map(x=>'<col'+(x?' style="width:'+x+'"':'')+'>').join('')+'</colgroup><thead><tr>'+H.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
+   list.map((e,i)=>'<tr><td>'+(i+1)+'</td><td class="tph">'+rAv(e,'tav')+'</td><td>'+rl(e.empId)+'</td><td class="en" style="font-weight:600">'+esc(e.name)+'</td><td class="en">'+rt(e.designation)+'</td><td></td><td></td><td></td><td></td></tr>').join('')+
+   '</tbody></table>',false)}
 function repForce(list){
   return rShell(rHead(_('كشف قوة العمل','Workforce Sheet'),list.length+' '+_('عامل','workers'))+
    '<div class="rgrid">'+list.map(e=>'<div class="rcard">'+rAv(e,'sq')+'<div class="rn">'+esc(e.name)+'</div><div class="ltr" style="font-size:11px">'+(e.empId?esc(e.empId):'—')+'</div><div class="en" style="font-weight:600">'+rt(e.designation)+'</div><div style="color:#5a6878">'+rt(tr('department',e.department))+'</div></div>').join('')+'</div>',false)}
@@ -3305,6 +3315,7 @@ const ACT={
   _regmoveOld:async t=>{if(!canWrite()||S.board.busy)return;const G=regGroups(boardList());const g=G.find(x=>x[2].some(e=>e._k===t.dataset.k));if(!g)return;const ws=g[2].slice();const i=ws.findIndex(e=>e._k===t.dataset.k),j=i+num(t.dataset.d);if(j<0||j>=ws.length)return;
     [ws[i],ws[j]]=[ws[j],ws[i]];S.board.busy=true;try{for(let n=0;n<ws.length;n++){if(ws[n].regOrder!==n){const e=JSON.parse(JSON.stringify(ws[n]));e.regOrder=n;await putEmp(e)}}}catch(err){toast(ERRSAVE())}S.board.busy=false;render()},
   regreset:async t=>{if(!canWrite())return;const G=jobGroups(boardAll());const g=G.find(x=>x[0]===t.dataset.c&&x[1]===t.dataset.d);if(!g)return;try{for(const e0 of g[2])if(typeof e0.regOrder==='number'){const e=JSON.parse(JSON.stringify(e0));delete e.regOrder;await putEmp(e)}toast(_('رجع الترتيب التلقائي','Automatic order restored'))}catch(err){toast(ERRSAVE())}},
+  repstore:async()=>{const list=campOrder(boardList());if(!list.length)return toast(_('القائمة فاضية','The list is empty'));await preloadPhotos(list);showReport(repStore(list),'METAPLEX_Store_Issue_Register_'+TODAY+'.html',_('سجل استلام المخزن','Store issue register')+' ('+list.length+')',false)},
   repboard:async()=>{const list=boardList();if(!list.length)return toast(_('القائمة فاضية','The list is empty'));await preloadPhotos(list);showReport(repRegister(list),'METAPLEX_Worker_Photo_Register_'+TODAY+'.html',_('سجل صور العمال','Worker photo register')+' ('+list.length+')',false,'A3 portrait')},
   repforce:async()=>{const list=forceList().filter(e=>e.status!=='Pending Joining');if(!list.length)return toast(_('القائمة فاضية','The list is empty'));await preloadPhotos(list);showReport(repRegister(list),'METAPLEX_Worker_Photo_Register_'+TODAY+'.html',_('سجل صور العمال','Worker photo register')+' ('+list.length+')',false,'A3 portrait')},
   paynew:async()=>{if(!canWrite())return;const m=S.pay.month;const rows={};for(const e of S.emps.filter(onPay))rows[e._k]=payRowFor(e,m);S.payroll[m]={month:m,locked:false,created:TODAY,rows};await savePayDoc(m);render()},

@@ -859,7 +859,7 @@ function filteredWorkers(){const f=S.f,q=f.q.trim().toLowerCase();
     if(!S.gwt&&!mIn(f.wt,isSup(e)?'Supplier':'Company'))return false;if(!mIn(f.tr,wTrade(e.designation)))return false;
     if(f.vt&&e.visaType!==f.vt)return false;
     if(f.nw&&!isNewW(e))return false;
-    if(f.iy&&!mIn(f.iy,resYear(e)))return false;
+    if(f.iy&&!q&&!mIn(f.iy,resYear(e)))return false;
     if(f.miss&&!(f.miss.split('|').some(x=>MISS[x]&&MISS[x].f(e))&&!INACTIVE.has(e.status)))return false;
     return true});
   const s=f.sort,dir=f.dir;
@@ -873,14 +873,19 @@ function resIssue(e){if(isVisit(e)||e.visaType==='External Residency')return nul
   if(isYmd(e.eidIssue))return {d:e.eidIssue,est:false};
   const x=[e.eidExpiry,e.visaExpiry].find(isYmd);if(!x)return null;
   const d=new Date(x+'T00:00:00Z');if(isNaN(d))return null;d.setUTCDate(d.getUTCDate()+1);d.setUTCFullYear(d.getUTCFullYear()-2);return {d:d.toISOString().slice(0,10),est:true}}
-const resSub=e=>{const r=resIssue(e);return r?'<div class="sub">'+_('الإقامة: ','Residency: ')+'<span class="ltr">'+dmy(r.d)+'</span>'+(r.est?' <span class="muted" title="'+_('محسوب من تاريخ الانتهاء لأن تاريخ إصدار الهوية مش متسجل','Estimated from the expiry date; Emirates ID issue date not recorded')+'">('+_('تقريبي','est.')+')</span>':'')+'</div>':''};
-const resYear=e=>{const r=resIssue(e);return r?r.d.slice(0,4):'_none'};
+const resSub=e=>{const man=' <span class="muted">('+_('يدوي','manual')+')</span>';if(e.resY==='_none')return '<div class="sub">'+_('مش في قايمة الإقامات','Not in residency lists')+man+'</div>';if(/^\d{4}$/.test(e.resY||''))return '<div class="sub">'+_('الإقامة: سنة ','Residency: year ')+'<span class="ltr">'+e.resY+'</span>'+man+'</div>';const r=resIssue(e);return r?'<div class="sub">'+_('الإقامة: ','Residency: ')+'<span class="ltr">'+dmy(r.d)+'</span>'+(r.est?' <span class="muted" title="'+_('محسوب من تاريخ الانتهاء لأن تاريخ إصدار الهوية مش متسجل','Estimated from the expiry date; Emirates ID issue date not recorded')+'">('+_('تقريبي','est.')+')</span>':'')+'</div>':''};
+async function resSet(v){if(S._resBusy||!canWrite())return;S._resBusy=true;document.querySelectorAll('#ryform button').forEach(b=>b.disabled=true);try{const list=selList();let n=0,bad=0;
+  for(const e of list){if((e.resY||'')===v)continue;const y=JSON.parse(JSON.stringify(e));if(v)y.resY=v;else delete y.resY;
+    logPush(y,v==='_none'?_('اتشال من قايمة الإقامات (يدوي)','Removed from residency lists (manual)'):v?_('سنة الإقامة (يدوي): ','Residency year (manual): ')+v:_('سنة الإقامة رجعت للحساب التلقائي','Residency year back to automatic'));
+    try{await putEmp(y);n++}catch(err){bad++}}
+  closeModal();toast(bad?_('اتحفظ ','Saved ')+n+_(' — وتعذر حفظ ',' — could not save ')+bad:n?_('اتحفظ لـ ','Saved for ')+n+_(' عامل',' workers'):_('مفيش تغيير، كانوا كده أصلاً','No change needed'));render()}finally{S._resBusy=false}}
+const resYear=e=>{if(e.resY==='_none'||/^\d{4}$/.test(e.resY||''))return e.resY;const r=resIssue(e);return r?r.d.slice(0,4):'_none'};
 const isVisit=e=>e.visaType==='Visit Visa'||e.visaStatus==='Visit Visa Extended';
 function selList(){return S.emps.filter(e=>S.wsel.has(e._k)).sort((a,b)=>(a.sn||0)-(b.sn||0)||a.name.localeCompare(b.name))}
 function paintSel(){const b=$('#wselbar');if(!b)return;const n=S.wsel.size,os=S.f.os;
   b.hidden=!n&&!os;b.innerHTML=n||os?'<b class="selcount">'+_('تم اختيار ','Selected: ')+n+_(' عامل','')+'</b>'+
    '<button class="btn sm'+(os?' pri':'')+'" data-act="wselonly" aria-pressed="'+(os?'true':'false')+'">'+(os?_('رجوع لكل القائمة','Back to full list'):_('عرض المختارين فقط','Show selected only'))+'</button>'+
-   (n?'<button class="btn sm" data-act="wselrep">'+_('تقرير للمختارين','Report for selected')+'</button><button class="btn sm" data-act="wselxl">'+_('تصدير Excel للمختارين','Export selected to Excel')+'</button>':'')+
+   (n?'<button class="btn sm" data-act="wselrep">'+_('تقرير للمختارين','Report for selected')+'</button><button class="btn sm" data-act="wselxl">'+_('تصدير Excel للمختارين','Export selected to Excel')+'</button><button class="btn sm" data-act="wselres">'+_('سنة الإقامة للمختارين','Residency year for selected')+'</button>':'')+
    '<button class="btn sm" data-act="wselclr">'+_('إلغاء الاختيار','Clear selection')+'</button>':'';
   const h=$('#wselall');if(h){const ks=filteredWorkers().map(e=>e._k),c=ks.filter(k=>S.wsel.has(k)).length;h.checked=!!ks.length&&c===ks.length;h.indeterminate=c>0&&c<ks.length}}
 const EXTRA={miss:v=>String(v).split('|').map(x=>L(MISS[x]?.l)).join('، '),nat:v=>_('الجنسية: ','Nationality: ')+(v==='_none'?_('غير محددة','Not set'):tr('nationality',v)),vt:v=>tr('visaType',v),loc:v=>_('الموقع: ','Location: ')+tr('location',v)};
@@ -904,7 +909,7 @@ function renderWorkers(v){const f=S.f;
   '</div>'+(chips?'<div class="toolbar">'+chips+'</div>':'')+'<div class="toolbar selbar" id="wselbar" hidden></div><section class="panel"><div class="tw" id="wtable"></div></section>';
   fillWorkers()}
 function fillWorkers(){const t=$('#wtable');if(!t)return;const f=S.f;const wGrp=e=>wTrade(e.designation);const list=filteredWorkers().map((e,i)=>[e,i]).sort((x,y)=>wGrp(x[0])-wGrp(y[0])||x[1]-y[1]).map(x=>x[0]);
-  $('#wcount').textContent=list.length+' '+_('من','of')+' '+S.emps.filter(gOk).length;
+  $('#wcount').textContent=list.length+' '+_('من','of')+' '+S.emps.filter(gOk).length;if(f.iy&&f.q.trim())$('#wcount').textContent+=' · '+_('البحث شغال على كل العمال مش السنة بس','Search covers all workers, not just the year');
   const th=(k,l)=>'<th data-sort="'+k+'">'+l+(f.sort===k?' <span class="ar">'+(f.dir>0?'▲':'▼')+'</span>':'')+'</th>';
   paintSel();
   if(!list.length){t.innerHTML='<div class="empty"><b>'+_('لا يوجد عمال بهذه الفلاتر','No workers match these filters')+'</b>'+_('غيّر البحث أو امسح الفلاتر.','Change the search or clear filters.')+'</div>';return}
@@ -3289,6 +3294,13 @@ const ACT={
   wselonly:()=>{S.f.os=S.f.os?'':'1';render()},
   wselclr:()=>{S.wsel.clear();S.f.os='';render()},
   wselrep:async()=>{const list=selList();if(!list.length)return toast(_('مفيش عمال مختارين','No workers selected'));await preloadPhotos(list);S._repDesc=_('العمال المختارين','Selected workers')+' ('+list.length+')';let h;try{h=repList(list)}finally{S._repDesc=''}showReport(h,'Selected_Workers_'+TODAY+'.html',_('تقرير المختارين','Selected workers report')+' ('+list.length+')',true)},
+  wselres:()=>{const list=selList();if(!list.length)return toast(_('مفيش عمال مختارين','No workers selected'));const y0=/^\d{4}$/.test(S.f.iy)?S.f.iy:TODAY.slice(0,4);
+    modal('<form id="ryform" class="mbox narrow"><div class="m-h"><h3>'+_('سنة الإقامة للمختارين','Residency year for selected')+' ('+list.length+')</h3><span class="sp"></span><button type="button" class="btn sm" data-act="mclose">✕</button></div><div class="m-b"><div class="fg">'+
+     '<label class="full">'+_('السنة','Year')+'<input type="number" id="ry_y" min="2000" max="2100" step="1" dir="ltr" value="'+y0+'"></label></div>'+
+     '<div class="note" style="margin-top:8px">'+_('الاختيار ده يدوي وبيغلب على الحساب من الهوية. تقدر ترجعه للتلقائي في أي وقت.','This is manual and overrides the Emirates ID calculation. You can switch back to automatic any time.')+'</div></div>'+
+     '<div class="m-f"><button type="submit" class="btn pri">'+_('حطهم في إقامات السنة دي','Put them in this year')+'</button><button type="button" class="btn" data-act="ryset" data-v="_none">'+_('شيلهم من قايمة الإقامات','Remove from residency lists')+'</button><button type="button" class="btn" data-act="ryset" data-v="">'+_('رجّع للحساب التلقائي','Back to automatic')+'</button></div></form>');
+    $('#ryform').addEventListener('submit',ev=>{ev.preventDefault();const y=$('#ry_y').value.trim();if(!/^\d{4}$/.test(y)||+y<2000||+y>2100)return toast(_('اكتب سنة صحيحة','Enter a valid year'));resSet(y)})},
+  ryset:t=>resSet(t.dataset.v||''),
   wselxl:async()=>{const list=selList();if(!list.length)return toast(_('مفيش عمال مختارين','No workers selected'));if(!S.dl||!window.XLSX)return toast(_('التصدير غير متاح هنا','Export is not available here'));
     const aoa=[XL.map(c=>c[0]),...list.map(e=>XL.map(([h,k,x])=>typeof x==='function'?x(e):x==='d'?xd(e[k]):x==='n'?(e[k]===''||e[k]==null?'':num(e[k])):(e[k]??'')))];
     const wb=XLSX.utils.book_new();const ws=XLSX.utils.aoa_to_sheet(aoa,{dateNF:'dd/mm/yyyy'});ws['!cols']=XL.map(c=>({wch:c[1]==='name'?38:16}));XLSX.utils.book_append_sheet(wb,ws,'Selected Workers');

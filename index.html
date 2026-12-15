@@ -640,7 +640,7 @@ const dLabel=n=>LANG==='en'?(n<0?'Expired '+(-n)+' days ago':n===0?'Expires toda
 
 /* ---------- state ---------- */
 const S={db:null,dl:null,ready:false,emps:[],leaves:[],lists:{...DEFAULT_LISTS},passCount:{},
-  f:{q:'',dept:'',comp:'',tr:'',wt:'',vs:'',st:'_active',loc:'',nat:'',miss:'',vt:'',nw:'',os:'',sort:'sn',dir:1}, wsel:new Set(),
+  f:{q:'',dept:'',comp:'',tr:'',wt:'',vs:'',st:'_active',loc:'',nat:'',miss:'',vt:'',nw:'',iy:'',os:'',sort:'sn',dir:1}, wsel:new Set(),
   df:{type:'',win:'alert'}, lf:{show:'open'}, dist:{by:'designation',q:''}, force:{q:'',dept:'',comp:'',ph:''}, board:{cat:'',ph:'',edit:false}, pay:{month:TODAY.slice(0,7),tab:'sheet'}, raise:{per:THIS_YEAR}, sal:{cat:''}, camp:{q:''}, pp:{q:'',f:''}, rvf:{cat:''}, rv:null, att:{}, af:{m:TODAY.slice(0,7),code:'P',cat:'',wt:'',q:'',view:'day',day:+TODAY.slice(8)}, cash:[], cf:{m:'',t:'',q:''}, payroll:{}, bonuses:[], assets:null, purl:{}, pdata:{}, open:null, ptab:'info', confirmDel:false, importPlan:null, rep:null};
 const byKey=k=>S.emps.find(e=>e._k===k);
 const active=()=>S.emps.filter(e=>!INACTIVE.has(e.status));
@@ -724,7 +724,7 @@ function renderChrome(){const app=$('#app');app.dir=LANG==='en'?'ltr':'rtl';app.
   const sy=$('#sync');sy.textContent=S.ready?_('محفوظ تلقائيًا','Saved automatically'):S.db===false?_('غير متصل','Offline'):_('جاري الاتصال…','Connecting…');sy.classList.toggle('off',!S.ready);
   const r0=route(),r=r0==='profile'?'workers':r0,n=S.ready?allAlerts().filter(a=>a.state==='bad').length:0;
   $('#tabs').innerHTML=ROUTES.map(([k,l])=>'<a href="#'+k+'"'+(k===r?' aria-current="page"':'')+'>'+svg(k)+'<span>'+L(l)+'</span>'+(k==='alerts'&&n?'<span class="cnt">'+n+'</span>':'')+'</a>').join('')}
-function go(r,f){if(f)Object.assign(S.f,{q:'',dept:'',comp:'',wt:'',vs:'',st:'_active',loc:'',nat:'',miss:'',vt:'',nw:''},f);if(location.hash==='#'+r)render();else location.hash=r}
+function go(r,f){if(f)Object.assign(S.f,{q:'',dept:'',comp:'',wt:'',vs:'',st:'_active',loc:'',nat:'',miss:'',vt:'',nw:'',iy:''},f);if(location.hash==='#'+r)render();else location.hash=r}
 function pinHead(v){const h=v.querySelector(':scope > .head');if(!h)return;const w=document.createElement('div');w.className='pinbar';v.insertBefore(w,h);w.appendChild(h);
   while(w.nextElementSibling&&w.nextElementSibling.classList.contains('toolbar'))w.appendChild(w.nextElementSibling);updateBars()}
 function updateBars(){const r=document.documentElement.style;const side=$('.side');r.setProperty('--tb',(getComputedStyle(side).position==='sticky'?side.offsetHeight:0)+'px');const pb=$('.pinbar');r.setProperty('--pinh',(pb?pb.offsetHeight:0)+'px')}
@@ -842,6 +842,7 @@ function filteredWorkers(){const f=S.f,q=f.q.trim().toLowerCase();
     if(!mIn(f.wt,isSup(e)?'Supplier':'Company'))return false;if(!mIn(f.tr,wTrade(e.designation)))return false;
     if(f.vt&&e.visaType!==f.vt)return false;
     if(f.nw&&!isNewW(e))return false;
+    if(f.iy&&!mIn(f.iy,resYear(e)))return false;
     if(f.miss&&!(f.miss.split('|').some(x=>MISS[x]&&MISS[x].f(e))&&!INACTIVE.has(e.status)))return false;
     return true});
   const s=f.sort,dir=f.dir;
@@ -849,6 +850,14 @@ function filteredWorkers(){const f=S.f,q=f.q.trim().toLowerCase();
   const pin=e=>{const i=PIN_TOP.indexOf(String(e.empId||''));return i<0?99:i};
   return list.sort((a,b)=>{if(s==='sn'&&dir>0){const pa=pin(a),pb=pin(b);if(pa!==pb)return pa-pb}const x=key(a),y=key(b);return (x<y?-1:x>y?1:0)*dir})}
 const PIN_TOP=['44117','MET001','MET028'];
+const isYmd=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'');
+/* تاريخ عمل الإقامة: تاريخ إصدار الهوية، ولو مش متسجل بيتحسب تقريبيًا من تاريخ الانتهاء (سنتين) */
+function resIssue(e){if(isVisit(e)||e.visaType==='External Residency')return null;
+  if(isYmd(e.eidIssue))return {d:e.eidIssue,est:false};
+  const x=[e.eidExpiry,e.visaExpiry].find(isYmd);if(!x)return null;
+  const d=new Date(x+'T00:00:00Z');if(isNaN(d))return null;d.setUTCDate(d.getUTCDate()+1);d.setUTCFullYear(d.getUTCFullYear()-2);return {d:d.toISOString().slice(0,10),est:true}}
+const resSub=e=>{const r=resIssue(e);return r?'<div class="sub">'+_('الإقامة: ','Residency: ')+'<span class="ltr">'+dmy(r.d)+'</span>'+(r.est?' <span class="muted" title="'+_('محسوب من تاريخ الانتهاء لأن تاريخ إصدار الهوية مش متسجل','Estimated from the expiry date; Emirates ID issue date not recorded')+'">('+_('تقريبي','est.')+')</span>':'')+'</div>':''};
+const resYear=e=>{const r=resIssue(e);return r?r.d.slice(0,4):'_none'};
 const isVisit=e=>e.visaType==='Visit Visa'||e.visaStatus==='Visit Visa Extended';
 function selList(){return S.emps.filter(e=>S.wsel.has(e._k)).sort((a,b)=>(a.sn||0)-(b.sn||0)||a.name.localeCompare(b.name))}
 function paintSel(){const b=$('#wselbar');if(!b)return;const n=S.wsel.size,os=S.f.os;
@@ -860,7 +869,8 @@ function paintSel(){const b=$('#wselbar');if(!b)return;const n=S.wsel.size,os=S.
 const EXTRA={miss:v=>String(v).split('|').map(x=>L(MISS[x]?.l)).join('، '),nat:v=>_('الجنسية: ','Nationality: ')+(v==='_none'?_('غير محددة','Not set'):tr('nationality',v)),vt:v=>tr('visaType',v),loc:v=>_('الموقع: ','Location: ')+tr('location',v)};
 function renderWorkers(v){const f=S.f;
   const chips=Object.keys(EXTRA).filter(k=>f[k]&&k!=='miss').map(k=>'<button class="chip" data-act="unf" data-v="'+k+'">'+esc(EXTRA[k](f[k]))+' ✕</button>').join('');
-  const any=chips||f.q||f.dept||f.comp||f.tr||f.wt||f.vs||f.st||f.miss||f.nw||f.os;const nNew=S.emps.filter(isNewW).length;
+  const any=chips||f.q||f.dept||f.comp||f.tr||f.wt||f.vs||f.st||f.miss||f.nw||f.iy||f.os;
+  const iyN={};for(const e of S.emps){if(INACTIVE.has(e.status))continue;const y=resYear(e);iyN[y]=(iyN[y]||0)+1}const nNew=S.emps.filter(isNewW).length;
   v.innerHTML='<div class="head"><h2>'+_('العمال','Workers')+'</h2><span class="count" id="wcount"></span><span class="sp"></span><button class="btn" data-act="repall">'+_('تقرير للقائمة','List report')+'</button><button class="btn pri" data-act="new">+ '+_('إضافة عامل','Add worker')+'</button></div>'+
   '<div class="toolbar">'+
    '<input type="search" id="fq" placeholder="'+_('ابحث بالاسم أو الرقم أو الهوية أو الجواز','Search name, ID, Emirates ID or passport')+'" value="'+esc(f.q)+'" aria-label="'+_('بحث','Search')+'">'+
@@ -871,6 +881,7 @@ function renderWorkers(v){const f=S.f;
    '<select id="fvs" aria-label="'+_('حالة التأشيرة','Visa status')+'">'+opts(listOf('visaStatuses','visaStatus'),f.vs==='_proc'||f.vs==='_visit'?'':f.vs,'visaStatus',_('كل التأشيرات','All visa statuses'))+'<option value="_proc"'+(f.vs==='_proc'?' selected':'')+'>'+_('قيد الإجراء','In process')+'</option><option value="_visit"'+(f.vs==='_visit'?' selected':'')+'>'+_('تأشيرة زيارة','Visit visa')+' ('+S.emps.filter(e=>!INACTIVE.has(e.status)&&isVisit(e)).length+')</option></select>'+
    '<select id="fst" aria-label="'+_('حالة العمل','Work status')+'"><option value="">'+_('كل الحالات','All statuses')+'</option><option value="_active"'+(f.st==='_active'?' selected':'')+'>'+_('الحاليين فقط','Current only')+'</option>'+opts(STATUSES,STATUSES.includes(f.st)?f.st:'','status')+'<option value="_none"'+(f.st==='_none'?' selected':'')+'>'+_('غير محددة','Not set')+'</option></select>'+
    '<select id="fmiss" aria-label="'+_('نقص البيانات','Missing data')+'"'+(f.miss?' class="on"':'')+'><option value="">'+_('كل البيانات','Any data')+'</option>'+Object.entries(MISS).map(([k,m])=>{const n=S.emps.filter(e=>!INACTIVE.has(e.status)&&m.f(e)).length;return '<option value="'+k+'"'+(f.miss===k?' selected':'')+'>'+esc(L(m.l))+' ('+n+')</option>'}).join('')+'</select>'+
+   '<select id="fiy" aria-label="'+_('سنة عمل الإقامة','Residency year')+'"'+(f.iy?' class="on"':'')+'><option value="">'+_('كل سنين الإقامة','Any residency year')+'</option>'+Object.keys(iyN).filter(y=>y!=='_none').sort().reverse().map(y=>'<option value="'+y+'"'+(f.iy===y?' selected':'')+'>'+_('إقامات ','Residencies ')+y+' ('+iyN[y]+')</option>').join('')+'<option value="_none"'+(f.iy==='_none'?' selected':'')+'>'+_('بدون تاريخ إقامة','No residency date')+' ('+(iyN._none||0)+')</option></select>'+
    '<button class="btn'+(f.nw?' pri':'')+'" data-act="fnew" aria-pressed="'+(f.nw?'true':'false')+'">'+_('العمال الجدد','New workers')+' ('+nNew+')</button>'+
    (any?'<button class="btn sm" data-act="clearf">'+_('مسح الفلاتر','Clear filters')+'</button>':'')+
   '</div>'+(chips?'<div class="toolbar">'+chips+'</div>':'')+'<div class="toolbar selbar" id="wselbar" hidden></div><section class="panel"><div class="tw" id="wtable"></div></section>';
@@ -881,7 +892,7 @@ function fillWorkers(){const t=$('#wtable');if(!t)return;const f=S.f;const wGrp=
   paintSel();
   if(!list.length){t.innerHTML='<div class="empty"><b>'+_('لا يوجد عمال بهذه الفلاتر','No workers match these filters')+'</b>'+_('غيّر البحث أو امسح الفلاتر.','Change the search or clear filters.')+'</div>';return}
   t.innerHTML='<table><thead><tr><th class="ck"><input type="checkbox" id="wselall" data-act="wselall" aria-label="'+_('اختيار الكل','Select all')+'"></th>'+th('sn','#')+th('name',_('العامل','Worker'))+th('designation',_('المهنة','Designation'))+th('department',_('القسم والشركة','Department & company'))+th('visaStatus',_('التأشيرة','Visa'))+th('near',_('أقرب انتهاء','Next expiry'))+th('status',_('الحالة','Status'))+'</tr></thead><tbody>'+
-  list.map((e,i)=>{const g=wGrp(e);const gh=(i===0||wGrp(list[i-1])!==g)?'<tr class="grp-h"><td colspan="8" style="background:#eef3fb;font-weight:700;padding:10px 14px">'+wTradeName(g)+' ('+list.filter(x=>wGrp(x)===g).length+')</td></tr>':'';const n=nearest(e);const sl=S.wsel.has(e._k);return gh+'<tr class="row'+(sl?' sel':'')+'" data-act="open" data-k="'+e._k+'" tabindex="0"><td class="ck" data-act="wsel" data-k="'+e._k+'"><input type="checkbox"'+(sl?' checked':'')+' aria-label="'+_('اختيار','Select')+' '+esc(e.name)+'"></td><td class="id">'+(i+1)+'</td><td><div class="wnm">'+avatar(e)+'<div style="min-width:0"><div class="nm">'+esc(e.name)+newPill(e)+'</div>'+idHtml(e)+'</div></div></td><td>'+esc(e.designation||'—')+(e.joinDate?'<div class="sub">'+_('انضم ','Joined ')+'<span class="ltr">'+dmy(e.joinDate)+'</span></div>':'')+'</td><td class="dc">'+esc(tr('department',e.department))+'<div class="sub">'+esc(e.company||'')+'</div></td><td>'+(e.visaStatus?pill(vsTone(e.visaStatus),tr('visaStatus',e.visaStatus)):'<span class="muted">—</span>')+'<div class="sub">'+esc(e.visaType?tr('visaType',e.visaType):'')+'</div></td><td>'+(n?'<span class="pill '+n.state+'">'+esc(L(n.d.l))+'</span><div class="sub">'+dLabel(n.n)+'</div>':'<span class="muted">—</span>')+'</td><td>'+pill(stTone(e.status),tr('status',e.status||'')+siteTxt(e))+'</td></tr>'}).join('')+'</tbody></table>';paintSel()}
+  list.map((e,i)=>{const g=wGrp(e);const gh=(i===0||wGrp(list[i-1])!==g)?'<tr class="grp-h"><td colspan="8" style="background:#eef3fb;font-weight:700;padding:10px 14px">'+wTradeName(g)+' ('+list.filter(x=>wGrp(x)===g).length+')</td></tr>':'';const n=nearest(e);const sl=S.wsel.has(e._k);return gh+'<tr class="row'+(sl?' sel':'')+'" data-act="open" data-k="'+e._k+'" tabindex="0"><td class="ck" data-act="wsel" data-k="'+e._k+'"><input type="checkbox"'+(sl?' checked':'')+' aria-label="'+_('اختيار','Select')+' '+esc(e.name)+'"></td><td class="id">'+(i+1)+'</td><td><div class="wnm">'+avatar(e)+'<div style="min-width:0"><div class="nm">'+esc(e.name)+newPill(e)+'</div>'+idHtml(e)+'</div></div></td><td>'+esc(e.designation||'—')+(e.joinDate?'<div class="sub">'+_('انضم ','Joined ')+'<span class="ltr">'+dmy(e.joinDate)+'</span></div>':'')+'</td><td class="dc">'+esc(tr('department',e.department))+'<div class="sub">'+esc(e.company||'')+'</div></td><td>'+(e.visaStatus?pill(vsTone(e.visaStatus),tr('visaStatus',e.visaStatus)):'<span class="muted">—</span>')+'<div class="sub">'+esc(e.visaType?tr('visaType',e.visaType):'')+'</div>'+(f.iy?resSub(e):'')+'</td><td>'+(n?'<span class="pill '+n.state+'">'+esc(L(n.d.l))+'</span><div class="sub">'+dLabel(n.n)+'</div>':'<span class="muted">—</span>')+'</td><td>'+pill(stTone(e.status),tr('status',e.status||'')+siteTxt(e))+'</td></tr>'}).join('')+'</tbody></table>';paintSel()}
 
 /* ---------- alerts ---------- */
 const WIN=[['alert',['منتهية أو قريبة الانتهاء','Expired or expiring soon']],['bad',['منتهية فقط','Expired only']],['d30',['تنتهي خلال 30 يوم','Expiring within 30 days']],['d60',['تنتهي خلال 60 يوم','Expiring within 60 days']],['d90',['تنتهي خلال 90 يوم','Expiring within 90 days']],['all',['كل المستندات المسجلة','All recorded documents']],['none',['مستندات بدون تاريخ','Documents with no date']]];
@@ -1526,7 +1537,7 @@ function sigCell(){const g=SIGNER();return '<div class="sgn"><b class="en">'+esc
 function rSign(){const g=SIGNER();return '<div class="rsign"><div class="rs-box"><span class="rs-l">'+_('اعتماد','Approved by')+'</span><b class="en">'+esc(g.n)+'</b><em class="en">'+esc(g.t)+'</em><i></i><small>'+_('التوقيع والتاريخ','Signature & date')+'</small></div></div>'}
 /* ---------- اختيار متعدد في الفلاتر ---------- */
 const mIn=(fv,v)=>!fv||String(fv).split('|').includes(String(v));
-const MSREG={fdept:()=>S.f.dept,fcomp:()=>S.f.comp,ftr:()=>S.f.tr,fwt:()=>S.f.wt,fvs:()=>S.f.vs,fst:()=>S.f.st,fmiss:()=>S.f.miss,ffdept:()=>S.force.dept,ffcomp:()=>S.force.comp,dtype:()=>S.df.type,bdcat:()=>S.board.cat,rvcat:()=>S.rvf.cat,salcat:()=>S.sal.cat,acat:()=>S.af.cat,awt:()=>S.af.wt,ct:()=>S.cf.t};
+const MSREG={fdept:()=>S.f.dept,fcomp:()=>S.f.comp,ftr:()=>S.f.tr,fwt:()=>S.f.wt,fvs:()=>S.f.vs,fst:()=>S.f.st,fmiss:()=>S.f.miss,fiy:()=>S.f.iy,ffdept:()=>S.force.dept,ffcomp:()=>S.force.comp,dtype:()=>S.df.type,bdcat:()=>S.board.cat,rvcat:()=>S.rvf.cat,salcat:()=>S.sal.cat,acat:()=>S.af.cat,awt:()=>S.af.wt,ct:()=>S.cf.t};
 let MSOPEN=null;
 function msBuild(sel){const id=sel.id;if(!MSREG[id]||sel.dataset.ms)return;sel.dataset.ms='1';sel.style.display='none';
   const cur=String(MSREG[id]()||'').split('|').filter(Boolean);
@@ -2850,7 +2861,7 @@ const ACT={
   kdoc:t=>{S.df={type:'',win:'alert'};go('alerts')},
   miss:t=>go('workers',{miss:t.dataset.v}),
   fnew:()=>{S.f.nw=S.f.nw?'':'y';render()},
-  clearf:()=>{Object.assign(S.f,{q:'',dept:'',comp:'',tr:'',wt:'',vs:'',st:'_active',loc:'',nat:'',miss:'',vt:'',nw:'',os:''});render()},
+  clearf:()=>{Object.assign(S.f,{q:'',dept:'',comp:'',tr:'',wt:'',vs:'',st:'_active',loc:'',nat:'',miss:'',vt:'',nw:'',iy:'',os:''});render()},
   wsel:(t,ev)=>{const cb=t.querySelector('input');if(!cb)return;if(ev.target!==cb)cb.checked=!cb.checked;if(cb.checked)S.wsel.add(t.dataset.k);else S.wsel.delete(t.dataset.k);const tr_=t.closest('tr');if(tr_)tr_.classList.toggle('sel',cb.checked);paintSel()},
   wselall:t=>{const ks=filteredWorkers().map(e=>e._k);if(t.checked)ks.forEach(k=>S.wsel.add(k));else ks.forEach(k=>S.wsel.delete(k));if(S.f.os&&!S.wsel.size)S.f.os='';render()},
   wselonly:()=>{S.f.os=S.f.os?'':'1';render()},
@@ -2985,7 +2996,7 @@ document.addEventListener('click',ev=>{const t=ev.target.closest('[data-act]');i
   const th=ev.target.closest('th[data-sort]');if(th){const s=th.dataset.sort;S.f.dir=S.f.sort===s?-S.f.dir:1;S.f.sort=s;fillWorkers()}});
 document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.dataset&&ev.target.dataset.chg==='regpos'){ev.preventDefault();ev.target.blur();return}if(ev.key==='Escape'){if($('#modal-root').innerHTML)closeModal();else if(S.open){S.open=null;renderDrawer()}}
   if(ev.key==='Enter'&&ev.target.matches('tr.row')){S.ptab='info';location.hash='w-'+ev.target.dataset.k}});
-const FMAP={fq:'q',fdept:'dept',fcomp:'comp',ftr:'tr',fwt:'wt',fvs:'vs',fst:'st',fmiss:'miss'};
+const FMAP={fq:'q',fdept:'dept',fcomp:'comp',ftr:'tr',fwt:'wt',fvs:'vs',fst:'st',fmiss:'miss',fiy:'iy'};
 document.addEventListener('input',ev=>{const t=ev.target,id=t.id;if(FMAP[id]){S.f[FMAP[id]]=t.value;if(id==='fq')fillWorkers();else render();return}
   if(id==='dq'){S.dist.q=t.value;fillDist();return}
   if(id==='campq'){S.camp.q=t.value;fillCamp();return}

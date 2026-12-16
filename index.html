@@ -1051,13 +1051,15 @@ function openOffer(k){const e=k?byKey(k):null;const act=[...S.emps].sort((a,b)=>
    sec(_('التوقيع','Signature'))+
    inp('o_sgn',_('اسم الموقّع','Signed by'),sg.n)+inp('o_sgt',_('الوظيفة','Title'),sg.t)+
    '<label class="full" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="o_stamp" checked style="width:auto"> '+_('حط ختم الشركة','Add company stamp')+'</label>'+
+   '<div class="full note" id="o_addbox" style="grid-column:1/-1;margin:4px 0 0"><label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="o_add" style="width:auto"> <b>'+_('ضمّه للسجل كعامل جديد (اختياري)','Also add to the register as a new worker (optional)')+'</b></label><div class="muted" style="font-size:12.5px;margin-top:4px">'+_('سيبها فاضية لو هتطلع العرض بس لأي شخص من غير ما يتسجل. لو علّمت عليها هيتسجل بحالة «جديد» بالاسم والجنسية والمسمى والمرتب اللي في العرض، وتكمّل باقي بياناته من ملفه بعدين.','Leave it unticked to just produce the offer for anyone without registering them. If ticked, they are saved with status "New" using the name, nationality, designation and salary in this offer; complete the rest from the profile later.')+'</div></div>'+
    '</div><div class="err" id="oerr"></div></div>'+
    '<div class="m-f"><button type="submit" class="btn pri">'+_('إظهار الـ Offer Letter','Show offer letter')+'</button><button type="button" class="btn" data-act="mclose">'+_('إلغاء','Cancel')+'</button></div></form>');
   const setSel=(id,v)=>{$('#'+id).value=v?'1':''};setSel('o_accom',D.accom);if(e&&/female|^f$/i.test(e.gender||''))$('#o_sal').value='Ms.';
   const tot=()=>{const t=['o_basic','o_hous','o_trans','o_other'].reduce((s,id)=>s+num($('#'+id).value),0);$('#o_tot').textContent=_('الإجمالي (Consolidated): ','Consolidated total: ')+money(t)+' AED'};
   ['o_basic','o_hous','o_trans','o_other'].forEach(id=>$('#'+id).addEventListener('input',tot));tot();
   $('#o_cat').addEventListener('change',ev=>{const d=OFFER_DEF[ev.target.value];for(const key of ['leave','ticket','hours','term','notice','prob'])$('#o_'+key).value=d[key];setSel('o_accom',d.accom)});
-  $('#o_emp').addEventListener('change',ev=>{const x=byKey(ev.target.value);if(!x)return;const m={o_name:x.name,o_nat:x.nationality,o_desig:x.designation,o_start:x.joinDate?dmy(x.joinDate):'ASAP',o_basic:x.basic,o_hous:x.housing,o_trans:x.transport,o_other:x.otherAllow};
+  const addVis=()=>{$('#o_addbox').style.display=$('#o_emp').value||!S.db?'none':''};addVis();
+  $('#o_emp').addEventListener('change',ev=>{addVis();const x=byKey(ev.target.value);if(!x)return;const m={o_name:x.name,o_nat:x.nationality,o_desig:x.designation,o_start:x.joinDate?dmy(x.joinDate):'ASAP',o_basic:x.basic,o_hous:x.housing,o_trans:x.transport,o_other:x.otherAllow};
     for(const id in m)$('#'+id).value=m[id]??'';$('#o_sal').value=/female|^f$/i.test(x.gender||'')?'Ms.':'Mr.';$('#o_cat').value=offerIsStaff(x)?'staff':'worker';$('#o_cat').dispatchEvent(new Event('change'));tot()});
   $('#oform').addEventListener('submit',async ev=>{ev.preventDefault();const g=id=>$('#'+id).value.trim();
     if(!g('o_name')||!g('o_desig'))return $('#oerr').textContent=_('اكتب الاسم والمسمى الوظيفي.','Enter the name and designation.');
@@ -1065,7 +1067,23 @@ function openOffer(k){const e=k?byKey(k):null;const act=[...S.emps].sort((a,b)=>
     const o={k:g('o_emp'),cat:g('o_cat'),date:g('o_date')||TODAY,sal:g('o_sal'),name:g('o_name'),nat:g('o_nat'),desig:g('o_desig'),start:g('o_start'),
       basic:num(g('o_basic')),hous:num(g('o_hous')),trans:num(g('o_trans')),other:num(g('o_other')),snote:g('o_snote'),accom:!!g('o_accom'),transp:!!g('o_transp'),
       leave:g('o_leave'),ticket:g('o_ticket'),hours:g('o_hours'),term:g('o_term'),notice:g('o_notice'),prob:g('o_prob'),extra:g('o_extra').split('\n').map(x=>x.trim()).filter(Boolean),sgn:g('o_sgn'),sgt:g('o_sgt'),stamp:$('#o_stamp').checked};
-    closeModal();const x=o.k&&byKey(o.k);
+    const x=o.k&&byKey(o.k);
+    if(!o.k&&S.db&&$('#o_add').checked){
+      const nmU=o.name.trim().toUpperCase(),dup=S.emps.find(z=>String(z.name||'').trim().toUpperCase()===nmU);
+      if(dup&&$('#o_add').dataset.sure!==nmU){$('#o_add').dataset.sure=nmU;return $('#oerr').textContent=_('فيه عامل متسجل بنفس الاسم ('+(dup.empId?dup.empId+' · ':'')+tr('status',dup.status||'')+'). لو ده هو اختاره من فوق، ولو شخص تاني دوس «إظهار» تاني وهيتسجل جديد.','A worker with the same name is already registered ('+(dup.empId?dup.empId+' · ':'')+tr('status',dup.status||'')+'). If it is them, pick them above; if it is someone else, press Show again to add a new record.')}
+      /* joining date only if it is a real date after today: a past/today date would make the candidate auto-join as Working */
+      const mt=String(o.start||'').trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/),mi=String(o.start||'').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const ymd=mt?[+mt[3],+mt[2],+mt[1]]:mi?[+mi[1],+mi[2],+mi[3]]:null;let jd='';if(ymd){const dt=new Date(ymd[0],ymd[1]-1,ymd[2]);const v=toYmd(dt);if(v===ymd[0]+'-'+pad(ymd[1])+'-'+pad(ymd[2])&&v>TODAY)jd=v}
+      const e={...Object.fromEntries(FIELD_KEYS.map(f=>[f,''])),_k:newKey('e'),sn:Math.max(0,...S.emps.map(z=>z.sn||0))+1,log:[],
+        name:o.name.trim(),nationality:o.nat,designation:o.desig,status:'Pending Joining',company:'Metaplex Steel',basic:o.basic||'',housing:o.hous||'',transport:o.trans||'',otherAllow:o.other||'',
+        gender:o.sal==='Ms.'||o.sal==='Mrs.'?'Female':o.sal==='Mr.'?'Male':'',joinDate:jd};
+      for(const f of Object.keys(e))if(e[f]===undefined)e[f]='';
+      logPush(e,_('تمت إضافة العامل من عرض العمل','Worker added from an offer letter'));logPush(e,'Offer Letter · '+dmy(o.date)+' · '+o.desig+' · '+money(o.basic+o.hous+o.trans+o.other)+' AED'+(o.start&&!jd?' · start '+o.start:''));
+      const fbtn=[...document.querySelectorAll('#oform button')];fbtn.forEach(b=>b.disabled=true);
+      try{await putEmp(e);o.k=e._k;toast(_('اتسجل ','Added ')+e.name+_(' في السجل كعامل جديد',' to the register as a new worker'),5000)}catch(err){fbtn.forEach(b=>b.disabled=false);const el=$('#oerr');if(el)el.textContent=ERRSAVE();else toast(ERRSAVE());return}}
+    else if(x&&S.db){const line='Offer Letter · '+dmy(o.date)+' · '+o.desig+' · '+money(o.basic+o.hous+o.trans+o.other)+' AED';const lg=x.log||[],last=lg[lg.length-1];
+      if(!(last&&last.d===TODAY&&last.t===line)){const nl=[...lg,{d:TODAY,t:line}];S.db.collection('employees').doc(x._k).update({log:nl}).catch(()=>toast(ERRSAVE()))}}
+    closeModal();
     showReport(repOffer(o,x),'Offer_Letter_'+safeName(o.name)+'.html','Offer Letter — '+o.name,false,'A4 portrait')})}
 function olDate(d){const p=pd(d||TODAY);return pad(p.getDate())+' '+['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][p.getMonth()]+' '+p.getFullYear()}
 function repOffer(o){const nm=(o.sal?o.sal+' ':'')+o.name,total=o.basic+o.hous+o.trans+o.other,A=n=>num(n).toFixed(2),cap=x=>String(x||'').toUpperCase();

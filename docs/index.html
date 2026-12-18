@@ -3409,7 +3409,24 @@ const ACT={
   addlog:async t=>{if(!canWrite())return;const v=$('#lognote').value.trim();if(!v)return;const e=JSON.parse(JSON.stringify(byKey(t.dataset.k)));logPush(e,v);try{await putEmp(e);toast(_('أضيفت للسجل','Added to history'))}catch(err){toast(ERRSAVE())}},
   newleave:t=>openLeave(t.dataset.k||''),
   lvprint:t=>{const l=S.leaves.find(x=>x._k===t.dataset.l);if(l)printLeave(l)},
-  lvlist:async()=>{const {show,title}=lvLists();if(!show.length)return toast(_('مفيش إجازات في القايمة','No leaves in the list'));await preloadPhotos(show.map(l=>byKey(l.empKey)).filter(Boolean));showReport(repLeaveList(show,title),'Leaves_List_'+TODAY+'.html',title+' ('+show.length+')',true)},
+  lvlist:()=>{const {show,title}=lvLists();if(!show.length)return toast(_('مفيش إجازات في القايمة','No leaves in the list'));
+    /* choose who goes on the printed sheet: everyone shown is ticked, untick the ones to leave out */
+    const ls=[...show].sort((a,b)=>a.from.localeCompare(b.from));
+    modal('<form id="lvpick" class="mbox narrow"><div class="m-h"><h3>'+_('اختار مين يظهر في الكشف','Choose who goes on the sheet')+'</h3><span class="sp"></span><button type="button" class="btn sm" data-act="mclose">✕</button></div><div class="m-b">'+
+     '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><input type="search" id="lp_q" placeholder="'+_('بحث بالاسم أو الكود','Search name or code')+'" style="flex:1;min-width:160px"><button type="button" class="btn sm" id="lp_all">'+_('تحديد الكل','Select all')+'</button><button type="button" class="btn sm" id="lp_none">'+_('إلغاء الكل','Clear all')+'</button></div>'+
+     '<div id="lp_list" style="max-height:52vh;overflow:auto;border:1px solid var(--line,#dde3ea);border-radius:8px">'+ls.map(l=>{const e=byKey(l.empKey)||{name:_('(عامل محذوف)','(deleted worker)')};const [tn,txt]=leaveState(l);
+      return '<label class="lp-row" data-q="'+esc((e.name+' '+(e.empId||'')).toLowerCase())+'" style="display:flex;gap:10px;align-items:center;padding:7px 10px;border-bottom:1px solid var(--line,#eef1f4);cursor:pointer;margin:0"><input type="checkbox" data-lv="'+esc(l._k)+'" checked style="width:auto;flex:none"><span style="flex:1;min-width:0"><b class="en">'+esc(e.name)+'</b> <span class="sub ltr">'+esc(e.empId||'')+'</span><div class="sub">'+esc(tr('leaveType',l.type))+' · <span class="ltr">'+dmy(l.from)+' – '+dmy(l.to)+'</span> · '+leaveDays(l)+' '+_('يوم','days')+'</div></span>'+pill(tn,txt)+'</label>'}).join('')+'</div><div class="err" id="lp_err"></div></div>'+
+     '<div class="m-f"><button type="submit" class="btn pri" id="lp_go"></button><button type="button" class="btn" data-act="mclose">'+_('إلغاء','Cancel')+'</button></div></form>');
+    const boxes=()=>[...document.querySelectorAll('#lp_list input[data-lv]')];
+    const cnt=()=>{const on=boxes().filter(b=>b.checked),n=on.length,hid=on.filter(b=>b.closest('.lp-row').style.display==='none').length;$('#lp_go').textContent='🖨 '+_('طباعة الكشف','Print sheet')+' ('+n+')';$('#lp_go').disabled=!n;$('#lp_err').textContent=hid?_('فيه '+hid+' متعلّم عليهم ومش ظاهرين في البحث — هيطلعوا في الكشف.',hid+' ticked but hidden by the search — they will be printed.'):''};cnt();
+    $('#lp_list').addEventListener('change',cnt);
+    const vis=()=>boxes().filter(b=>b.closest('.lp-row').style.display!=='none');
+    $('#lp_all').addEventListener('click',()=>{vis().forEach(b=>b.checked=true);cnt()});
+    $('#lp_none').addEventListener('click',()=>{vis().forEach(b=>b.checked=false);cnt()});
+    $('#lp_q').addEventListener('input',()=>{const q=$('#lp_q').value.trim().toLowerCase();document.querySelectorAll('#lp_list .lp-row').forEach(r=>r.style.display=!q||r.dataset.q.includes(q)?'':'none');cnt()});
+    $('#lp_q').addEventListener('keydown',ev=>{if(ev.key==='Enter')ev.preventDefault()});
+    $('#lvpick').addEventListener('submit',async ev=>{ev.preventDefault();const keep=new Set(boxes().filter(b=>b.checked).map(b=>b.dataset.lv));const sel=S.leaves.filter(l=>keep.has(l._k));if(!sel.length)return $('#lp_err').textContent=_('اختار عامل واحد على الأقل.','Choose at least one worker.');
+      closeModal();await preloadPhotos(sel.map(l=>byKey(l.empKey)).filter(Boolean));showReport(repLeaveList(sel,title),'Leaves_List_'+TODAY+'.html',title+' ('+sel.length+')',true)})},
   lvedit:t=>{if(!canWrite())return;const l=S.leaves.find(x=>x._k===t.dataset.l);if(l)openLeave(l.empKey,l._k)},
   return:async t=>{if(!canWrite())return;const l=S.leaves.find(x=>x._k===t.dataset.l);if(!l)return;const {_k,...d}=l;
     /* he came back on the first present day in attendance (or the next leave started): record that day, not today — otherwise the late days grow to today */

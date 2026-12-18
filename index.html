@@ -3418,14 +3418,14 @@ const ACT={
       return '<label class="lp-row" data-q="'+esc((e.name+' '+(e.empId||'')).toLowerCase())+'" style="display:flex;gap:10px;align-items:center;padding:7px 10px;border-bottom:1px solid var(--line,#eef1f4);cursor:pointer;margin:0"><input type="checkbox" data-lv="'+esc(l._k)+'" checked style="width:auto;flex:none"><span style="flex:1;min-width:0"><b class="en">'+esc(e.name)+'</b> <span class="sub ltr">'+esc(e.empId||'')+'</span><div class="sub">'+esc(tr('leaveType',l.type))+' · <span class="ltr">'+dmy(l.from)+' – '+dmy(l.to)+'</span> · '+leaveDays(l)+' '+_('يوم','days')+'</div></span>'+pill(tn,txt)+'</label>'}).join('')+'</div><div class="err" id="lp_err"></div></div>'+
      '<div class="m-f"><button type="submit" class="btn pri" id="lp_go"></button><button type="button" class="btn" data-act="mclose">'+_('إلغاء','Cancel')+'</button></div></form>');
     const boxes=()=>[...document.querySelectorAll('#lp_list input[data-lv]')];
-    const cnt=()=>{const n=boxes().filter(b=>b.checked).length;$('#lp_go').textContent='🖨 '+_('طباعة الكشف','Print sheet')+' ('+n+')';$('#lp_go').disabled=!n};cnt();
+    const cnt=()=>{const on=boxes().filter(b=>b.checked),n=on.length,hid=on.filter(b=>b.closest('.lp-row').style.display==='none').length;$('#lp_go').textContent='🖨 '+_('طباعة الكشف','Print sheet')+' ('+n+')';$('#lp_go').disabled=!n;$('#lp_err').textContent=hid?_('فيه '+hid+' متعلّم عليهم ومش ظاهرين في البحث — هيطلعوا في الكشف.',hid+' ticked but hidden by the search — they will be printed.'):''};cnt();
     $('#lp_list').addEventListener('change',cnt);
     const vis=()=>boxes().filter(b=>b.closest('.lp-row').style.display!=='none');
     $('#lp_all').addEventListener('click',()=>{vis().forEach(b=>b.checked=true);cnt()});
     $('#lp_none').addEventListener('click',()=>{vis().forEach(b=>b.checked=false);cnt()});
-    $('#lp_q').addEventListener('input',()=>{const q=$('#lp_q').value.trim().toLowerCase();document.querySelectorAll('#lp_list .lp-row').forEach(r=>r.style.display=!q||r.dataset.q.includes(q)?'':'none')});
+    $('#lp_q').addEventListener('input',()=>{const q=$('#lp_q').value.trim().toLowerCase();document.querySelectorAll('#lp_list .lp-row').forEach(r=>r.style.display=!q||r.dataset.q.includes(q)?'':'none');cnt()});
     $('#lp_q').addEventListener('keydown',ev=>{if(ev.key==='Enter')ev.preventDefault()});
-    $('#lvpick').addEventListener('submit',async ev=>{ev.preventDefault();const keep=new Set(boxes().filter(b=>b.checked).map(b=>b.dataset.lv));const sel=show.filter(l=>keep.has(l._k));if(!sel.length)return $('#lp_err').textContent=_('اختار عامل واحد على الأقل.','Choose at least one worker.');
+    $('#lvpick').addEventListener('submit',async ev=>{ev.preventDefault();const keep=new Set(boxes().filter(b=>b.checked).map(b=>b.dataset.lv));const sel=S.leaves.filter(l=>keep.has(l._k));if(!sel.length)return $('#lp_err').textContent=_('اختار عامل واحد على الأقل.','Choose at least one worker.');
       closeModal();await preloadPhotos(sel.map(l=>byKey(l.empKey)).filter(Boolean));showReport(repLeaveList(sel,title),'Leaves_List_'+TODAY+'.html',title+' ('+sel.length+')',true)})},
   lvedit:t=>{if(!canWrite())return;const l=S.leaves.find(x=>x._k===t.dataset.l);if(l)openLeave(l.empKey,l._k)},
   return:async t=>{if(!canWrite())return;const l=S.leaves.find(x=>x._k===t.dataset.l);if(!l)return;const {_k,...d}=l;

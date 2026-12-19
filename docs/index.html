@@ -903,7 +903,7 @@ function renderWorkers(v){const f=S.f;
   const chips=Object.keys(EXTRA).filter(k=>f[k]&&k!=='miss').map(k=>'<button class="chip" data-act="unf" data-v="'+k+'">'+esc(EXTRA[k](f[k]))+' ✕</button>').join('');
   const any=chips||f.q||f.dept||f.comp||f.tr||f.wt||f.vs||f.st||f.miss||f.nw||f.iy||f.os||f.jm;
   const iyN={};for(const e of S.emps){if(INACTIVE.has(e.status)||!gOk(e))continue;const y=resYear(e);iyN[y]=(iyN[y]||0)+1}const nNew=S.emps.filter(isNewW).length;
-  v.innerHTML='<div class="head"><h2>'+_('العمال','Workers')+'</h2><span class="count" id="wcount"></span><span class="sp"></span><button class="btn" data-act="repall">'+_('تقرير للقائمة','List report')+'</button><button class="btn'+(f.jm?' pri':'')+'" data-act="repjoin" title="'+_('قايمة بالعمال اللي انضموا في الشهر (أو الشهور) اللي اخترته من فلتر «شهر الانضمام»','List of workers who joined in the month(s) chosen in the joining-month filter')+'">📋 '+_('قايمة المنضمين','Joiners list')+'</button><button class="btn" data-act="xlsall" title="'+_('تنزيل القائمة الظاهرة (بالفلاتر الحالية) كملف Excel','Download the list shown (with current filters) as an Excel file')+'">⬇ Excel</button><button class="btn pri" data-act="new">+ '+_('إضافة عامل','Add worker')+'</button></div>'+
+  v.innerHTML='<div class="head"><h2>'+_('العمال','Workers')+'</h2><span class="count" id="wcount"></span><span class="sp"></span><button class="btn" data-act="repall">'+_('تقرير للقائمة','List report')+'</button><button class="btn'+(f.jm?' pri':'')+'" data-act="repjoin" title="'+_('قايمة بالعمال اللي انضموا في الشهر (أو الشهور) اللي اخترته من فلتر «شهر الانضمام»','List of workers who joined in the month(s) chosen in the joining-month filter')+'">📋 '+_('قايمة المنضمين','Joiners list')+'</button>'+(S.assets?'<button class="btn" data-act="idimport" title="'+_('ارفع ملف zip فيه هويات العمال (فولدر لكل عامل فيه الوش والضهر) وتتوزع على صفحات العمال','Upload a zip of worker IDs (a folder per worker with front and back) and attach each to its worker')+'">🪪 '+_('استيراد هويات','Import IDs')+'</button>':'')+'<button class="btn" data-act="xlsall" title="'+_('تنزيل القائمة الظاهرة (بالفلاتر الحالية) كملف Excel','Download the list shown (with current filters) as an Excel file')+'">⬇ Excel</button><button class="btn pri" data-act="new">+ '+_('إضافة عامل','Add worker')+'</button></div>'+
   '<div class="toolbar">'+
    '<input type="search" id="fq" placeholder="'+_('ابحث بالاسم أو الرقم أو الهوية أو الجواز','Search name, ID, Emirates ID or passport')+'" value="'+esc(f.q)+'" aria-label="'+_('بحث','Search')+'">'+
    '<select id="fdept" aria-label="'+_('القسم','Department')+'">'+opts(listOf('departments','department'),f.dept,'department',_('كل الأقسام','All departments'))+'<option value="_none"'+(f.dept==='_none'?' selected':'')+'>'+_('بدون قسم','No department')+'</option></select>'+
@@ -2403,6 +2403,78 @@ function pickDoc(k,type){if(!S.assets){toast(_('رفع الملفات غير م�
       catch(err){toast(_('تعذر رفع ','Could not upload ')+f.name+': '+((err&&(err.message||err.code))||''),6000)}}
     if(ok){try{await putEmp(e);toast(_('تم حفظ ','Saved ')+ok+' '+_('ملف','file(s)'));if(['passport','eid','visa','labour','insurance'].includes(type))autoReadDoc(k,list[0],type)}catch(err){toast(ERRSAVE())}}});
   inp.click()}
+/* ---------- bulk Emirates ID import: a zip with one folder per worker (front / back / front and back images), or loose images → attached to each worker's Emirates ID file ---------- */
+const idTok=s=>[...new Set(String(s||'').toUpperCase().replace(/[^A-Z]+/g,' ').split(' ').filter(t=>t.length>1))];
+/* near spellings of one name part (Pardeshi/Pradeshi, Mahamad/Mahammad): one edit apart, or the same letters swapped, for parts of 4+ letters */
+function idNear(x,y){if(x.length<4||y.length<4||Math.abs(x.length-y.length)>1)return false;if(x.length===y.length&&[...x].sort().join('')===[...y].sort().join('')&&[...x].filter((c,i)=>c!==y[i]).length<=2)return true;
+  let i=0,j=0,d=0;while(i<x.length&&j<y.length){if(x[i]===y[j]){i++;j++;continue}if(++d>1)return false;if(x.length>y.length)i++;else if(y.length>x.length)j++;else{i++;j++}}return d+(x.length-i)+(y.length-j)<=1}
+/* best worker for the name on the card: {e,strong} or null. strong = most name parts agree on both sides; anything weaker is shown as "check the name" */
+function idMatch(name){const a=idTok(name);if(!a.length)return null;let best=null,bs=0,sec=0,bh=0,bn=0;
+  for(const e of S.emps){const bl=idTok(e.name),b=new Set(bl);if(!b.size)continue;let hit=0;for(const t of a)hit+=b.has(t)?1:bl.some(u=>idNear(t,u))?0.75:0;
+    hit=Math.min(hit,a.length,b.size);if(hit<(a.length>1&&b.size>1?1.75:1))continue;
+    const sc=0.7*hit/Math.min(a.length,b.size)+0.3*hit/Math.max(a.length,b.size)+(INACTIVE.has(e.status)?0:0.01);
+    if(sc>bs){sec=bs;bs=sc;best=e;bh=hit;bn=b.size}else if(sc>sec)sec=sc}
+  if(!best||bs<0.6||bs-sec<0.08)return null;return {e:best,strong:bh/Math.max(a.length,bn)>=0.75&&(bh>=1.75||(a.length===1&&bn===1))}}
+const ID_SIDES={front:['الوش','Front'],back:['الضهر','Back'],both:['الوش والضهر','Front & back'],other:['صورة تانية','Other image']};
+/* the side is read only from the last " - " part of the file name, so a worker's own name can't look like a side */
+function idSide(n){const t=String(n||'').split(/\s+-\s+/).pop().toLowerCase();
+  if(/front\s*(and|&|\+|_|-)?\s*back|both|وش\s*و\s*(ال)?[ضظ]هر|وجه\s*و\s*(ال)?[ضظ]هر/.test(t))return 'both';if(/^(front|(ال)?وش|(ال)?وجه)$|front/.test(t))return 'front';if(/^((ال)?[ضظ]هر)$|back/.test(t))return 'back';return ''}
+const ID_IMG=/\.(jpe?g|png|webp)$/i,idCt=n=>/\.png$/i.test(n)?'image/png':/\.webp$/i.test(n)?'image/webp':'image/jpeg';
+const idStem=b=>String(b).replace(/(\s*[-_]\s*|\s+)(front\s*(and|&|\+|_|-)?\s*back|front|back|both|(ال)?وش\s*و\s*(ال)?[ضظ]هر|(ال)?وش|(ال)?[ضظ]هر)\s*$/i,'').replace(/^\s*\d+\s*[-_.]\s*/,'').trim();
+async function idCollect(picked){const E=[];let skipped=0;
+  const add=(path,file)=>{const parts=String(path).split('/').filter(Boolean),fn=parts.pop()||'';if(fn.startsWith('.')||parts.includes('__MACOSX'))return;if(!ID_IMG.test(fn)){skipped++;return}
+    const base=fn.replace(/\.[^.]+$/,'');E.push({dirPath:parts.join('/'),dir:(parts[parts.length-1]||'').replace(/^\s*\d+\s*[-_.]\s*/,'').trim(),side:idSide(base)||'other',stem:idSide(base)?idStem(base):idStem(base.includes(' - ')?base.slice(0,base.lastIndexOf(' - ')):base),file})};
+  for(const f of picked){if(/\.zip$/i.test(f.name)){const z=await JSZip.loadAsync(f);for(const zf of Object.values(z.files)){if(zf.dir)continue;const fn=zf.name.split('/').pop();if(fn.startsWith('.')||zf.name.includes('__MACOSX'))continue;if(!ID_IMG.test(fn)){skipped++;continue}add(zf.name,new File([await zf.async('blob')],fn,{type:idCt(fn)}))}}
+    else if(ID_IMG.test(f.name))add(f.webkitRelativePath||f.name,f);else skipped++}
+  /* a folder is one worker when at least one image in it carries the folder's name (or none carries a name); then every image in it belongs to that worker. Otherwise images are grouped by their own file name */
+  const same=(x,y)=>{const a=idTok(x).join(' '),b=idTok(y).join(' ');return !!a&&a===b};
+  const perDir=new Set();for(const d of new Set(E.map(x=>x.dirPath)))if(d){const xs=E.filter(x=>x.dirPath===d);if(xs.some(x=>same(x.stem,x.dir))||xs.every(x=>!idTok(x.stem).length))perDir.add(d)}
+  const G=new Map();for(const x of E){const pd=perDir.has(x.dirPath),key=pd?'d|'+x.dirPath:'f|'+x.dirPath+'|'+x.stem.toUpperCase(),name=pd?x.dir:(x.stem||x.dir);
+    if(!G.has(key))G.set(key,{name,files:{}});const g=G.get(key);if(g.files[x.side]){g.extra=(g.extra||0)+1;continue}g.files[x.side]=x.file}
+  const list=[...G.values()].filter(g=>g.name).sort((a,b)=>a.name.localeCompare(b.name)).map(g=>{const m=idMatch(g.name);return {...g,k:m?m.e._k:'',strong:!!(m&&m.strong)}});
+  return {list,skipped}}
+function idFree(){const G=S.idImp;if(G)G.forEach(g=>{if(g.url)URL.revokeObjectURL(g.url)});S.idImp=null}
+function pickIdImport(){if(!S.assets){toast(_('رفع الملفات غير متاح في هذا العرض','File upload is not available in this view'));return}if(!canWrite())return;if(S.idImpBusy)return toast(_('فيه رفع هويات شغال دلوقتي، استنى لما يخلص','An ID upload is still running, please wait'));
+  const inp=document.createElement('input');inp.type='file';inp.accept='.zip,image/jpeg,image/png,image/webp';inp.multiple=true;inp.hidden=true;document.body.appendChild(inp);
+  inp.addEventListener('change',async()=>{const list=[...inp.files];inp.remove();if(!list.length)return;idFree();toast(_('جاري فتح الملفات…','Opening files…'),20000);
+    let r;try{r=await idCollect(list)}catch(err){return toast(_('مقدرتش أفتح الملف: ','Could not open the file: ')+((err&&err.message)||''),6000)}
+    const sk=r.skipped?' — '+_('اتسابت ','skipped ')+r.skipped+_(' ملف مش صورة JPG/PNG',' non JPG/PNG file(s)'):'';
+    if(!r.list.length)return toast(_('مفيش صور هويات في الملفات اللي اخترتها','No ID images found in the chosen files')+sk,6000);toast(_('اتقرت ','Found ')+r.list.length+_(' هوية',' IDs')+sk,5000);idImportModal(r.list)});
+  inp.click()}
+function idImportModal(G){S.idImp=G;const ws=[...S.emps].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
+  const all=ws.map(e=>'<option value="'+e._k+'">'+esc(e.name)+(e.empId?' — '+esc(e.empId):'')+(INACTIVE.has(e.status)?' ('+esc(e.status)+')':'')+'</option>').join('');
+  const rows=G.map((g,i)=>{const th=g.files.front||g.files.both||g.files.back||g.files.other;if(th&&!g.url)g.url=URL.createObjectURL(th);
+    /* a worker who already has an Emirates ID file starts on Skip, so importing the same zip twice adds nothing by mistake */
+    const e=g.k&&byKey(g.k);if(e&&filesOf(e,'eid').length){g.had=g.k;g.k=''}
+    return '<tr><td>'+(i+1)+'</td><td><img src="'+esc(g.url||'')+'" alt="" class="idimp-th"></td><td><b dir="ltr">'+esc(g.name)+'</b><div class="sub">'+Object.keys(g.files).map(s=>L(ID_SIDES[s])).join(' + ')+(g.extra?' (+'+g.extra+')':'')+'</div></td><td><select class="idimp-sel" data-i="'+i+'"><option value="">— '+_('تخطي (متترفعش)','Skip (do not upload)')+' —</option>'+all+'</select><div class="sub" id="idimp_st_'+i+'"></div></td></tr>'}).join('');
+  modal('<div class="mbox wide" id="idimp_box"><div class="m-h"><h3>🪪 '+_('استيراد الهويات','Import Emirates IDs')+' ('+G.length+')</h3><span class="sp"></span><button type="button" class="btn sm" data-act="mclose">✕</button></div>'+
+   '<div class="m-b" style="max-height:70vh;overflow:auto"><style>.idimp-t{width:100%;border-collapse:collapse}.idimp-t th,.idimp-t td{padding:8px;border-bottom:1px solid var(--line);text-align:start;vertical-align:middle}.idimp-th{width:92px;border-radius:6px;display:block}.idimp-sel{width:100%;max-width:340px}@media(max-width:600px){.idimp-th{width:60px}.idimp-t th,.idimp-t td{padding:6px 4px}}</style>'+
+   '<div class="muted">'+_('راجع إن كل هوية رايحة للعامل الصح. اللي اتطابق اسمه كويس متختار لوحده وعليه «جاهز»، واللي عليه «اتأكد من الاسم» بص عليه كويس. العامل اللي عنده هوية مرفوعة قبل كده بيبدأ على «تخطي» — اختاره بنفسك لو عاوز تضيف دي جنبها. الصور بتترفع في خانة «الهوية الإماراتية» في ملفات كل عامل، ومفيش أي بيانات بتتغير غير كده.','Check that each ID goes to the right worker. Good matches are preselected as “Ready”; check the ones marked “Check name”. Workers who already have an Emirates ID file start on “Skip” — pick them yourself to add this one too. Images go under “Emirates ID” in each worker’s files; no other data is changed.')+'</div>'+
+   '<table class="idimp-t"><thead><tr><th>#</th><th>'+_('الهوية','ID')+'</th><th>'+_('الاسم في الهوية','Name on ID')+'</th><th>'+_('العامل في السيستم','Worker in system')+'</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+   '<div class="m-f"><span id="idimp_sum" class="muted"></span><span class="sp" style="flex:1"></span><button type="button" class="btn" data-act="mclose">'+_('إلغاء','Cancel')+'</button><button type="button" class="btn pri" id="idimp_go">'+_('رفع الهويات','Upload IDs')+'</button></div></div>');
+  const sels=[...document.querySelectorAll('.idimp-sel')];sels.forEach(s=>{const g=G[+s.dataset.i];s.value=g.k||'';s.addEventListener('change',()=>{g.k=s.value;g.manual=true;upd()})});
+  function upd(){const cnt={};G.forEach(g=>{if(g.k)cnt[g.k]=(cnt[g.k]||0)+1});
+    G.forEach((g,i)=>{const el=$('#idimp_st_'+i);if(!el)return;const e=g.k&&byKey(g.k);
+      el.innerHTML=!e?(g.had?'<span class="pill">'+_('العامل ','Worker ')+esc((byKey(g.had)||{}).name||'')+_(' عنده هوية مرفوعة قبل كده — متسابة على تخطي',' already has an ID file — left on Skip')+'</span>':'<span class="pill warn">'+_('مش متطابق — اختار العامل أو سيبه تخطي','No match — pick a worker or skip')+'</span>'):
+        (cnt[g.k]>1?'<span class="pill bad">'+_('العامل ده متختار لأكتر من هوية','This worker is chosen for more than one ID')+'</span> ':(g.strong||g.manual)?'<span class="pill ok">'+_('جاهز','Ready')+'</span> ':'<span class="pill warn">'+_('اتأكد من الاسم','Check name')+'</span> ')+
+        (filesOf(e,'eid').length?'<span class="pill">'+_('عنده هوية مرفوعة قبل كده — دي هتتضاف جنبها','Already has an ID file — this one will be added')+'</span>':'')});
+    const n=G.filter(g=>g.k).length,dup=Object.values(cnt).some(c=>c>1),had=G.filter(g=>g.had&&!g.k).length;
+    $('#idimp_sum').textContent=n+' / '+G.length+_(' هتترفع',' to upload')+(had?' · '+had+_(' متسابة لأن عندهم هوية',' skipped (already have an ID)'):'');$('#idimp_go').disabled=S.idImpBusy||!n||dup}
+  upd();$('#idimp_go').onclick=()=>runIdImport(G,sels)}
+async function runIdImport(G,sels){if(S.idImpBusy||!canWrite())return;const todo=G.filter(g=>g.k&&byKey(g.k));if(!todo.length)return;
+  S.idImpBusy=true;sels.forEach(s=>s.disabled=true);const go=$('#idimp_go');if(go){go.disabled=true;go.textContent=_('جاري الرفع…','Uploading…')}
+  let ok=0;const fail=[];
+  try{for(let i=0;i<todo.length;i++){const g=todo[i];toast(_('جاري رفع هوية ','Uploading ID ')+(i+1)+' / '+todo.length+' — '+g.name+_(' (متقفلش الصفحة)',' (keep this page open)'),60000);
+    const src=byKey(g.k);if(!src){fail.push(g.name+': '+_('العامل اتمسح من السيستم','worker was deleted'));continue}const tmp=JSON.parse(JSON.stringify(src));tmp.files=[];tmp.log=[];const nm=(tmp.name||g.name).replace(/[^\p{L}\p{N} ._-]+/gu,' ').trim();
+    const send=g.files.both?[['both',g.files.both]]:(g.files.front||g.files.back)?['front','back'].filter(s=>g.files[s]).map(s=>[s,g.files[s]]):g.files.other?[['other',g.files.other]]:[];
+    const bad=[];for(const [s,f] of send){try{const lb=s==='both'?'Emirates ID front and back':s==='other'?'Emirates ID':'Emirates ID '+s;
+        if(!await upDoc(tmp,new File([f],nm+' - '+lb+'.'+((f.name||'').split('.').pop()||'jpg'),{type:f.type||'image/jpeg'}),'eid'))bad.push(L(ID_SIDES[s]))}catch(err){bad.push(L(ID_SIDES[s])+' ('+((err&&(err.message||err.code))||'')+')')}}
+    /* write onto a fresh copy of the worker taken right now, so nothing changed meanwhile is lost */
+    if(tmp.files.length){try{const c0=byKey(g.k);if(!c0)throw new Error(_('العامل اتمسح من السيستم','worker was deleted'));const cur=JSON.parse(JSON.stringify(c0));cur.files=[...(cur.files||[]),...tmp.files];cur.log=[...(cur.log||[]),...(tmp.log||[])];await putEmp(cur);ok++}catch(err){bad.length=0;bad.push(_('الحفظ','save')+' ('+((err&&(err.message||err.code))||'')+')')}}
+    if(bad.length)fail.push(g.name+': '+bad.join('، '))}}
+  finally{S.idImpBusy=false}
+  if($('#idimp_box')){closeModal();idFree()}else idFree();
+  toast(_('اترفعت هويات ','Uploaded IDs for ')+ok+_(' عامل',' workers')+(fail.length?' — '+_('فيه مشاكل: ','Problems: ')+fail.join(' | '):''),fail.length?20000:5000)}
 /* ---------- pdf / file viewer helpers ---------- */
 let PDFJS=null;
 /* in-app file viewer (new tabs can't open the stored files) */
@@ -3474,6 +3546,7 @@ const ACT={
     const wb=XLSX.utils.book_new();if(LANG!=='en')wb.Workbook={Views:[{RTL:true}]};
     XLSX.utils.book_append_sheet(wb,ws,_('العمال','Workers'));
     XLSX.writeFile(wb,'Workers_'+TODAY+'.xlsx');toast(_('اتنزل ملف Excel فيه ','Excel file downloaded with ')+list.length+_(' عامل',' workers'))},
+  idimport:()=>pickIdImport(),
   repjoin:async()=>{if(!S.f.jm){toast(_('اختار الشهر الأول من فلتر «شهر الانضمام»','Choose the month first from the joining-month filter'));const b=document.querySelector('.ms[data-for="fjm"] .ms-b');if(b)b.click();return}
     const list=filteredWorkers();if(!list.length)return toast(_('مفيش عمال انضموا في الشهر ده بالفلاتر الحالية','No workers joined in that month with the current filters'));await preloadPhotos(list);
     showReport(repJoin(list),'Joiners_'+String(S.f.jm).replace(/\|/g,'_')+'.html',_('قايمة المنضمين','Joiners list')+' ('+list.length+')',true)},

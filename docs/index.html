@@ -686,7 +686,11 @@ const MISS={
   passport:{l:['بدون رقم جواز','No passport number'],f:e=>!e.passportNo},
   eid:{l:['إقامة عمل بدون هوية','Employment visa without EID'],f:e=>e.visaType!=='Visit Visa'&&!e.eid},
   visaExpiry:{l:['تأشيرة سارية بدون تاريخ انتهاء','Valid visa without expiry date'],f:e=>e.visaStatus==='Approved/Valid'&&!e.visaExpiry},
-  dupPassport:{l:['رقم جواز مكرر','Duplicate passport number'],f:e=>e.passportNo&&S.passCount[e.passportNo]>1}
+  dupPassport:{l:['رقم جواز مكرر','Duplicate passport number'],f:e=>e.passportNo&&S.passCount[e.passportNo]>1},
+  /* pos: filter-only choices (who HAS something) — never counted as missing data on the overview */
+  hasEid:{l:['معاه هوية (رقم أو صورة)','Has Emirates ID (number or file)'],f:e=>!!String(e.eid||'').trim()||filesOf(e,'eid').length>0,pos:true},
+  eidFile:{l:['مرفوع له صورة الهوية','Emirates ID file uploaded'],f:e=>filesOf(e,'eid').length>0,pos:true},
+  noEidFile:{l:['مش مرفوع له صورة الهوية','No Emirates ID file uploaded'],f:e=>!filesOf(e,'eid').length,pos:true}
 };
 
 /* ---------- utils ---------- */
@@ -829,7 +833,7 @@ function renderHome(v){
   const act=vact(),al=allAlerts().filter(a=>gOk(a.e));
   const k=(cls,n,l,a,d)=>'<button class="kpi '+cls+'" data-act="'+a+'"'+(d?' data-v="'+d+'"':'')+'><b>'+n+'</b><span>'+l+'</span></button>';
   if(!S.emps.length){v.innerHTML='<div class="panel empty"><b>'+_('لا يوجد عمال مسجلين بعد','No workers yet')+'</b>'+_('أضف أول عامل أو استورد ملف الإكسل من الإعدادات.','Add your first worker or import the Excel file from Settings.')+'<div style="margin-top:14px;display:flex;gap:8px;justify-content:center"><button class="btn pri" data-act="new">'+_('إضافة عامل','Add worker')+'</button></div></div>';return}
-  const miss=Object.entries(MISS).map(([key,m])=>[key,m,act.filter(m.f).length]).filter(x=>x[2]);
+  const miss=Object.entries(MISS).filter(([,m])=>!m.pos).map(([key,m])=>[key,m,act.filter(m.f).length]).filter(x=>x[2]);
   const L1=S.leaves.filter(l=>!l.returned&&l.from<=TODAY&&gOk(byKey(l.empKey))).sort((a,b)=>a.to.localeCompare(b.to));
   v.innerHTML=
   '<div class="head"><h2>'+_('الرئيسية','Overview')+'</h2><span class="muted">'+fmt(TODAY)+'</span><span class="sp"></span><button class="btn pri" data-act="new">+ '+_('إضافة عامل','Add worker')+'</button></div>'+
@@ -912,7 +916,7 @@ function renderWorkers(v){const f=S.f;
    (S.gwt?'':'<select id="fwt" aria-label="'+_('نوع العامل','Worker type')+'"><option value="">'+_('كل الأنواع','All types')+'</option><option value="Company"'+(f.wt==='Company'?' selected':'')+'>'+_('عمال الشركة','Company workers')+' ('+S.emps.filter(e=>!INACTIVE.has(e.status)&&!isSup(e)).length+')</option><option value="Supplier"'+(f.wt==='Supplier'?' selected':'')+'>'+_('سبلاير','Supplier')+' ('+S.emps.filter(e=>!INACTIVE.has(e.status)&&isSup(e)).length+')</option></select>')+
    '<select id="fvs" aria-label="'+_('حالة التأشيرة','Visa status')+'">'+opts(listOf('visaStatuses','visaStatus'),f.vs==='_proc'||f.vs==='_visit'?'':f.vs,'visaStatus',_('كل التأشيرات','All visa statuses'))+'<option value="_proc"'+(f.vs==='_proc'?' selected':'')+'>'+_('قيد الإجراء','In process')+'</option><option value="_visit"'+(f.vs==='_visit'?' selected':'')+'>'+_('تأشيرة زيارة','Visit visa')+' ('+S.emps.filter(e=>!INACTIVE.has(e.status)&&isVisit(e)).length+')</option></select>'+
    '<select id="fst" aria-label="'+_('حالة العمل','Work status')+'"><option value="">'+_('كل الحالات','All statuses')+'</option><option value="_active"'+(f.st==='_active'?' selected':'')+'>'+_('الحاليين فقط','Current only')+'</option>'+opts(STATUSES,STATUSES.includes(f.st)?f.st:'','status')+'<option value="_none"'+(f.st==='_none'?' selected':'')+'>'+_('غير محددة','Not set')+'</option></select>'+
-   '<select id="fmiss" aria-label="'+_('نقص البيانات','Missing data')+'"'+(f.miss?' class="on"':'')+'><option value="">'+_('كل البيانات','Any data')+'</option>'+Object.entries(MISS).map(([k,m])=>{const n=S.emps.filter(e=>!INACTIVE.has(e.status)&&m.f(e)).length;return '<option value="'+k+'"'+(f.miss===k?' selected':'')+'>'+esc(L(m.l))+' ('+n+')</option>'}).join('')+'</select>'+
+   '<select id="fmiss" aria-label="'+_('البيانات (الناقص واللي معاه هوية)','Data (missing, or has ID)')+'"'+(f.miss?' class="on"':'')+'><option value="">'+_('كل البيانات','Any data')+'</option>'+Object.entries(MISS).map(([k,m])=>{const n=S.emps.filter(e=>!INACTIVE.has(e.status)&&m.f(e)).length;return '<option value="'+k+'"'+(f.miss===k?' selected':'')+'>'+esc(L(m.l))+' ('+n+')</option>'}).join('')+'</select>'+
    '<select id="fiy" aria-label="'+_('سنة عمل الإقامة','Residency year')+'"'+(f.iy?' class="on"':'')+'><option value="">'+_('كل سنين الإقامة','Any residency year')+'</option>'+Object.keys(iyN).filter(y=>y!=='_none').sort().reverse().map(y=>'<option value="'+y+'"'+(f.iy===y?' selected':'')+'>'+_('إقامات ','Residencies ')+y+' ('+iyN[y]+')</option>').join('')+'<option value="_none"'+(f.iy==='_none'?' selected':'')+'>'+_('بدون تاريخ إقامة','No residency date')+' ('+(iyN._none||0)+')</option></select>'+
    jmSel(f)+
    '<button class="btn'+(f.nw?' pri':'')+'" data-act="fnew" aria-pressed="'+(f.nw?'true':'false')+'">'+_('العمال الجدد','New workers')+' ('+nNew+')</button>'+

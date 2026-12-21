@@ -2159,6 +2159,9 @@ function repDist(){const by=S.dist.by,groups=distGroups(),map=by==='department'?
   /* هيكل الكشف: ملخص ← لكل مجموعة: الفورمن ★ أول صف ← الإدارة والمشرفين ← كل مهنة وتحتها مساعدينها ← باقي المهن.
      الإدارة دايماً أولاً (مجموعات الإدارة أول الكشف). الفورمن بيظهر مرة واحدة بس على راس المجموعة اللي مسؤول عنها. */
   const mo=e=>{const i=MGMT_ORDER.findIndex(r=>r.test(e.designation||''));return i<0?9:i},isM=e=>rcat(e)==='mgmt';
+  /* الترتيب بالأقدمية: الأقدم في الشركة الأول (تاريخ الانضمام)، واللي مالوش تاريخ في الآخر */
+  const jd=e=>ISO_D.test(e.joinDate||'')?e.joinDate:'9999';
+  const sen=(a,b)=>(jd(a)<jd(b)?-1:jd(a)>jd(b)?1:0)||(num(a.sn)||1e9)-(num(b.sn)||1e9)||a.name.localeCompare(b.name);
   const lds={};if(by!=='designation')for(const g of groups){const ld=leadOf(by,g);if(ld)lds[g]=ld}
   const ledK=new Set(Object.values(lds).map(e=>e._k));
   const rowsOf=g=>{const ld=lds[g],ws=list.filter(e=>(e[by]||'')===g&&!ledK.has(e._k));return {ld,ws,n:ws.length+(ld?1:0)}};
@@ -2174,8 +2177,8 @@ function repDist(){const by=S.dist.by,groups=distGroups(),map=by==='department'?
   const sub=(t,c,lvl)=>'<tr style="break-after:avoid;page-break-after:avoid"><td colspan="7" style="'+TD+';background:'+(lvl?'#f3f6f9':'#e7eef7')+';color:#1C5A8A;font-weight:700;padding:4px 10px">'+t+' <span style="color:#5a6878;font-weight:400">('+c+')</span></td></tr>';
   const block=g=>{const {ld,ws,n}=rowsOf(g);let no=0,body='';
     if(ld)body+=row(ld,'★','ld');
-    if(by==='designation'){body+=ws.map(e=>row(e,++no)).join('')}
-    else{const ms=ws.filter(isM).sort((a,b)=>mo(a)-mo(b)||a.name.localeCompare(b.name));
+    if(by==='designation'){body+=ws.slice().sort(sen).map(e=>row(e,++no)).join('')}
+    else{const ms=ws.filter(isM).sort((a,b)=>mo(a)-mo(b)||sen(a,b));
       const tm=new Map();for(const e of ws.filter(e=>!isM(e))){const [t,h]=wTradeE(e);if(!tm.has(t))tm.set(t,[]);tm.get(t).push([e,h])}
       /* المساعدين العموم دايماً تحت الأساسيين: لو المجموعة فيها مهنة أساسية واحدة بس ينضموا تحتها، وإلا ييجوا آخر المجموعة */
       const HI=WTRADES.findIndex(r=>r[0].test('helper')),mains=[...tm.keys()].filter(t=>t!==HI&&t<WTRADES.length);
@@ -2183,7 +2186,7 @@ function repDist(){const by=S.dist.by,groups=distGroups(),map=by==='department'?
       const tk=t=>t===HI?WTRADES.length+.5:t;
       const ts=[...tm.keys()].sort((a,b)=>tk(a)-tk(b)),cats=(ms.length?1:0)+ts.length,showSub=cats>1;
       if(ms.length){if(showSub)body+=sub(_('الإدارة والمشرفين','Management & Supervisors'),ms.length);body+=ms.map(e=>row(e,++no)).join('')}
-      for(const t of ts){const rs=tm.get(t).sort((a,b)=>a[1]-b[1]||a[0].name.localeCompare(b[0].name));if(showSub)body+=sub(wTradeName(t),rs.length,1);body+=rs.map(([e,h])=>row(e,++no,h?'hp':'')).join('')}}
+      for(const t of ts){const rs=tm.get(t).sort((a,b)=>a[1]-b[1]||sen(a[0],b[0]));if(showSub)body+=sub(wTradeName(t),rs.length,1);body+=rs.map(([e,h])=>row(e,++no,h?'hp':'')).join('')}}
     return '<section style="margin-top:12px"><h2 style="display:flex;align-items:baseline;gap:8px;break-after:avoid;page-break-after:avoid"><span>'+gName(g)+'</span><span style="color:#5a6878;font-weight:400;font-size:11px">'+n+' '+_('عامل','workers')+'</span></h2>'+
      '<table class="nogrp"><thead><tr><th style="width:8mm">#</th><th style="width:13mm">'+_('الصورة','Photo')+'</th><th style="width:20mm">'+_('رقم الموظف','Emp. ID')+'</th><th>'+_('الاسم','Name')+'</th><th>'+_('المهنة','Designation')+'</th><th>'+c6+'</th><th>'+_('الحالة','Status')+'</th></tr></thead><tbody>'+body+'</tbody></table></section>'};
   const box=(n,l,hi)=>'<div style="flex:1 0 30mm;max-width:42mm;'+(hi?'background:#13283C;border-color:#13283C':'')+'"><b'+(hi?' style="color:#fff"':'')+'>'+n+'</b><span'+(hi?' style="color:#cfd8e2"':'')+'>'+l+'</span></div>';

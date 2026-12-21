@@ -2401,7 +2401,7 @@ function openSlipPick(m){const doc=S.payroll[m];if(!doc)return;const PG=payGroup
   $('#spk_all').onclick=()=>{boxes().filter(vis).forEach(b=>b.checked=true);upd()};
   $('#spk_none').onclick=()=>{boxes().forEach(b=>b.checked=false);upd()};
   $('#spk_due').onclick=()=>{boxes().forEach(b=>b.checked=vis(b)&&payCalc(doc.rows[b.value]).net>0);upd()};
-  $('#spk_q').addEventListener('input',ev=>{const q=ev.target.value.trim().toLowerCase();f.querySelectorAll('.spk').forEach(l=>l.hidden=!!q&&!l.dataset.q.includes(q));f.querySelectorAll('.spkg').forEach(g=>g.hidden=![...g.querySelectorAll('.spk')].some(l=>!l.hidden));upd()});
+  $('#spk_q').addEventListener('keydown',ev=>{if(ev.key==='Enter')ev.preventDefault()});$('#spk_q').addEventListener('input',ev=>{const q=ev.target.value.trim().toLowerCase();f.querySelectorAll('.spk').forEach(l=>l.hidden=!!q&&!l.dataset.q.includes(q));f.querySelectorAll('.spkg').forEach(g=>g.hidden=![...g.querySelectorAll('.spk')].some(l=>!l.hidden));upd()});
   f.addEventListener('submit',async ev=>{ev.preventDefault();const sel=new Set(boxes().filter(b=>b.checked).map(b=>b.value));const keys=PG.order.filter(k=>sel.has(k));if(!keys.length)return;closeModal();await showSlips(m,keys)});
   upd();$('#spk_q').focus()}
 async function showSlips(m,keys){const doc=S.payroll[m];if(!doc||!keys.length)return;await preloadPhotos(keys.map(byKey).filter(Boolean));

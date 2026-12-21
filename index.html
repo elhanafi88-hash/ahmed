@@ -2159,8 +2159,10 @@ function repDist(){const by=S.dist.by,groups=distGroups(),map=by==='department'?
   /* هيكل الكشف: ملخص ← لكل مجموعة: الفورمن ★ أول صف ← الإدارة والمشرفين ← كل مهنة وتحتها مساعدينها ← باقي المهن.
      الإدارة دايماً أولاً (مجموعات الإدارة أول الكشف). الفورمن بيظهر مرة واحدة بس على راس المجموعة اللي مسؤول عنها. */
   const mo=e=>{const i=MGMT_ORDER.findIndex(r=>r.test(e.designation||''));return i<0?9:i},isM=e=>rcat(e)==='mgmt';
-  /* الترتيب بالأقدمية: الأقدم في الشركة الأول (تاريخ الانضمام)، واللي مالوش تاريخ في الآخر */
-  const jd=e=>ISO_D.test(e.joinDate||'')?e.joinDate:'9999';
+  /* الترتيب بالأقدمية: الأقدم في الشركة الأول (تاريخ الانضمام) */
+  /* العمال القدام اللي مالهمش تاريخ انضمام بياخدوا تاريخ آخر عامل متسجل قبلهم في السجل (بالرقم المسلسل)، فيفضلوا في مكانهم الطبيعي ومش بيتأخروا لآخر القايمة */
+  const est={};{let last='0000';for(const e of S.emps.filter(e=>num(e.sn)).sort((a,b)=>num(a.sn)-num(b.sn))){if(ISO_D.test(e.joinDate||''))last=e.joinDate;else est[e._k]=last}}
+  const jd=e=>ISO_D.test(e.joinDate||'')?e.joinDate:(est[e._k]||'9999');
   const sen=(a,b)=>(jd(a)<jd(b)?-1:jd(a)>jd(b)?1:0)||(num(a.sn)||1e9)-(num(b.sn)||1e9)||a.name.localeCompare(b.name);
   const lds={};if(by!=='designation')for(const g of groups){const ld=leadOf(by,g);if(ld)lds[g]=ld}
   const ledK=new Set(Object.values(lds).map(e=>e._k));

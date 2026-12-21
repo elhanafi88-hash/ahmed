@@ -1741,6 +1741,9 @@ const WTRADES=[
 function wTrade(d){d=String(d||'');for(let i=0;i<WTRADES.length;i++)if(WTRADES[i][0].test(d))return i;return WTRADES.length}
 /* مساعد مهنة معينة (مثلاً Painter Helper / مساعد دهان) بيتحسب مع مهنته ويتحط تحت الأساسيين */
 const WHELP=/helper|مساعد/i;
+/* مساعد عام (Helper بس) تبع قسم مهنة (مثلاً قسم الدهان) بيتحط تحت أساسيين المهنة دي */
+function wTradeE(e){const [t,h]=wTradeH(e.designation);if(!WTRADES[t]||!WTRADES[t][0].test('helper'))return [t,h];
+  for(const f of [e.department,e.section]){const d=wTrade(f);const R=WTRADES[d];if(R&&!R[0].test('helper')&&!R[0].test('foreman')&&!R[0].test('engineer'))return [d,1]}return [t,h]}
 function wTradeH(d){d=String(d||'');if(!WHELP.test(d))return [wTrade(d),0];for(let i=0;i<WTRADES.length;i++)if(!WTRADES[i][0].test('helper')&&!WTRADES[i][0].test('مساعد')&&WTRADES[i][0].test(d.replace(/helper|مساعد/ig,'')))return [i,1];return [wTrade(d),0]}
 function wTradeName(i){const t=WTRADES[i];return t?_(t[1],t[2]):_('باقي المهن','Other trades')}
 function grpWorkers(html){try{
@@ -2173,8 +2176,12 @@ function repDist(){const by=S.dist.by,groups=distGroups(),map=by==='department'?
     if(ld)body+=row(ld,'★','ld');
     if(by==='designation'){body+=ws.map(e=>row(e,++no)).join('')}
     else{const ms=ws.filter(isM).sort((a,b)=>mo(a)-mo(b)||a.name.localeCompare(b.name));
-      const tm=new Map();for(const e of ws.filter(e=>!isM(e))){const [t,h]=wTradeH(e.designation);if(!tm.has(t))tm.set(t,[]);tm.get(t).push([e,h])}
-      const ts=[...tm.keys()].sort((a,b)=>a-b),cats=(ms.length?1:0)+ts.length,showSub=cats>1;
+      const tm=new Map();for(const e of ws.filter(e=>!isM(e))){const [t,h]=wTradeE(e);if(!tm.has(t))tm.set(t,[]);tm.get(t).push([e,h])}
+      /* المساعدين العموم دايماً تحت الأساسيين: لو المجموعة فيها مهنة أساسية واحدة بس ينضموا تحتها، وإلا ييجوا آخر المجموعة */
+      const HI=WTRADES.findIndex(r=>r[0].test('helper')),mains=[...tm.keys()].filter(t=>t!==HI&&t<WTRADES.length);
+      if(tm.has(HI)&&mains.length===1){tm.get(mains[0]).push(...tm.get(HI).map(([e])=>[e,1]));tm.delete(HI)}
+      const tk=t=>t===HI?WTRADES.length+.5:t;
+      const ts=[...tm.keys()].sort((a,b)=>tk(a)-tk(b)),cats=(ms.length?1:0)+ts.length,showSub=cats>1;
       if(ms.length){if(showSub)body+=sub(_('الإدارة والمشرفين','Management & Supervisors'),ms.length);body+=ms.map(e=>row(e,++no)).join('')}
       for(const t of ts){const rs=tm.get(t).sort((a,b)=>a[1]-b[1]||a[0].name.localeCompare(b[0].name));if(showSub)body+=sub(wTradeName(t),rs.length,1);body+=rs.map(([e,h])=>row(e,++no,h?'hp':'')).join('')}}
     return '<section style="margin-top:12px"><h2 style="display:flex;align-items:baseline;gap:8px;break-after:avoid;page-break-after:avoid"><span>'+gName(g)+'</span><span style="color:#5a6878;font-weight:400;font-size:11px">'+n+' '+_('عامل','workers')+'</span></h2>'+

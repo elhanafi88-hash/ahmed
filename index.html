@@ -273,6 +273,7 @@ legend{font-weight:600;font-size:13px;color:var(--teal);padding:0;margin-bottom:
 .wk-t{cursor:pointer;min-width:0}
 .wk-t .nm{min-width:0;font-size:12.5px}
 .wk .mv{grid-column:2;font-size:12px;padding:3px 8px;color:var(--muted)}
+.wk .mvs{grid-column:2;display:flex;gap:6px;min-width:0}.wk .mvs .mv{flex:1;min-width:0}
 .lead-row{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--accent-soft);font-size:12px}
 .lead-row b{color:var(--accent);white-space:nowrap}.lead-row{position:relative}.lead-row .wsel{flex:1;min-width:0;position:static}.lead-row .wsel-l{inset-inline:6px;top:calc(100% - 2px);overflow-x:hidden;max-height:360px}.lead-row .wsel-o>div{min-width:0}.lead-row .wsel-o .nm{white-space:normal}.lead-row .wsel input{width:100%;font-size:12px;padding:4px 8px}
 .lead-row .wsel-o .nm{font-size:12.5px}.lead-row .wsel-o .sub{font-size:11px;color:var(--muted)}
@@ -1965,7 +1966,8 @@ function fillDist(){const b=$('#dboard');if(!b)return;const by=S.dist.by,q=S.dis
      (ld&&(ld[by]||'')!==g?'<div class="wk lead">'+avatar(ld)+'<div class="wk-t" data-act="open" data-k="'+ld._k+'"><div class="nm">'+esc(ld.name)+newPill(ld)+'<span class="lead-tag">★ '+_('فورمن','Foreman')+'</span></div><div class="sub">'+(ld.empId?'<span class="id">'+esc(ld.empId)+'</span> · ':'')+esc(ld.designation||'')+' · '+_('من ','from ')+esc(ld[by]?(map?tr(map,ld[by]):ld[by]):_('غير موزع','Unassigned'))+'</div></div></div>':'')+
      '<div class="col-b">'+
      (ws.length?ws.map(e=>'<div class="wk'+(e._k===lk?' lead':'')+'">'+avatar(e)+'<div class="wk-t" data-act="open" data-k="'+e._k+'"><div class="nm">'+esc(e.name)+newPill(e)+leadOn(e).map(gg=>'<span class="lead-tag">★ '+(gg===g?_('فورمن','Foreman'):_('فورمن ','Foreman · ')+esc(map?tr(map,gg):gg))+'</span>').join('')+'</div><div class="sub">'+(e.empId?'<span class="id">'+esc(e.empId)+'</span> · ':'')+esc(e.designation||'')+(by==='section'&&e.department?' · '+esc(tr('department',e.department)):'')+'</div></div>'+
-      '<select class="mv" data-chg="grp" data-k="'+e._k+'" aria-label="'+_('نقل إلى','Move to')+'" title="'+_('نقل إلى','Move to')+'">'+opts(groups,e[by]||'',map,_('غير موزع','Unassigned'))+'</select></div>').join(''):'<div class="empty" style="padding:14px">'+_('لا يوجد عمال','No workers')+'</div>')+'</div></section>'}).join('');
+      '<div class="mvs"><select class="mv" data-chg="grp" data-k="'+e._k+'" aria-label="'+_('نقل إلى','Move to')+'" title="'+_('نقل إلى','Move to')+'">'+opts(groups,e[by]||'',map,_('غير موزع','Unassigned'))+'</select>'+
+      '<select class="mv" data-chg="dpos" data-k="'+e._k+'" aria-label="'+_('ترتيبه في كشف التوزيع','Order in distribution print')+'" title="'+_('ترتيبه وسط زمايله في نفس المهنة في كشف التوزيع','Position among same-trade workers in the distribution print')+'">'+DPOS().map(([v,l])=>'<option value="'+v+'"'+((e.distPos||'')===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div></div>').join(''):'<div class="empty" style="padding:14px">'+_('لا يوجد عمال','No workers')+'</div>')+'</div></section>'}).join('');
   b.querySelectorAll('select[data-chg="lead"]').forEach(el=>wsel(el,true))}
 
 /* ---------- workforce ---------- */
@@ -2163,7 +2165,8 @@ function repDist(){const by=S.dist.by,groups=distGroups(),map=by==='department'?
   /* العمال القدام اللي مالهمش تاريخ انضمام بياخدوا تاريخ آخر عامل متسجل قبلهم في السجل (بالرقم المسلسل)، فيفضلوا في مكانهم الطبيعي ومش بيتأخروا لآخر القايمة */
   const est={};{let last='0000';for(const e of S.emps.filter(e=>num(e.sn)).sort((a,b)=>num(a.sn)-num(b.sn))){if(ISO_D.test(e.joinDate||''))last=e.joinDate;else est[e._k]=last}}
   const jd=e=>ISO_D.test(e.joinDate||'')?e.joinDate:(est[e._k]||'9999');
-  const sen=(a,b)=>(jd(a)<jd(b)?-1:jd(a)>jd(b)?1:0)||(num(a.sn)||1e9)-(num(b.sn)||1e9)||a.name.localeCompare(b.name);
+  const dp=e=>e.distPos==='top'?-1:e.distPos==='bottom'?1:0;
+  const sen=(a,b)=>dp(a)-dp(b)||(jd(a)<jd(b)?-1:jd(a)>jd(b)?1:0)||(num(a.sn)||1e9)-(num(b.sn)||1e9)||a.name.localeCompare(b.name);
   const lds={};if(by!=='designation')for(const g of groups){const ld=leadOf(by,g);if(ld)lds[g]=ld}
   const ledK=new Set(Object.values(lds).map(e=>e._k));
   const rowsOf=g=>{const ld=lds[g],ws=list.filter(e=>(e[by]||'')===g&&!ledK.has(e._k));return {ld,ws,n:ws.length+(ld?1:0)}};
@@ -3533,6 +3536,11 @@ function openSite(k){const e=byKey(k);if(!e)return;const locs=listOf('locations'
     try{await putEmp(x);if(!(S.lists.locations||[]).includes(site)){const Ls=JSON.parse(JSON.stringify(S.lists));Ls.locations=[...(Ls.locations||[]),site];await S.db.doc('config/lists').set(Ls).catch(()=>{})}closeModal();toast(e.name+' → '+tr('location',site));render()}catch(err){$('#serr').textContent=ERRSAVE()}})}
 async function backFromSite(k){if(!canWrite())return;const e=byKey(k);if(!e)return;const x=JSON.parse(JSON.stringify(e));logPush(x,_('رجع المصنع من موقع ','Back to factory from ')+tr('location',x.location||'')+(x.siteFrom?' ('+_('من ','since ')+dmy(x.siteFrom)+')':''));if(ISO_D.test(x.siteFrom||'')&&x.siteFrom<TODAY)x.siteLog=[...(x.siteLog||[]),{from:x.siteFrom,to:addDays(TODAY,-1),loc:x.location||''}];x.status='Working';x.location='Factory';delete x.siteFrom;delete x.siteNote;
   try{await putEmp(x);toast(e.name+' · '+_('رجع المصنع','back at the factory'))}catch(err){toast(ERRSAVE())}}
+/* ترتيب يدوي في كشف التوزيع: أول أو آخر وسط زمايله في نفس المهنة (الباقي بالأقدمية) */
+const DPOS=()=>[['',_('ترتيب: بالأقدمية','Order: by seniority')],['top',_('ترتيب: أول مهنته','Order: first in trade')],['bottom',_('ترتيب: آخر مهنته','Order: last in trade')]];
+async function setDistPos(k,val){if(!canWrite())return;const e0=byKey(k);if(!e0)return;const e=JSON.parse(JSON.stringify(e0));const lb=v=>(DPOS().find(x=>x[0]===(v||''))||DPOS()[0])[1];
+  logPush(e,_('كشف التوزيع: ','Distribution print: ')+lb(e.distPos)+' → '+lb(val));if(val)e.distPos=val;else delete e.distPos;
+  try{await putEmp(e);toast(e.name+': '+lb(val))}catch(err){toast(ERRSAVE())}}
 async function quickSet(k,field,val){if(!canWrite())return;const e0=byKey(k);if(!e0)return;const e=JSON.parse(JSON.stringify(e0));const map={status:'status',visaStatus:'visaStatus',department:'department'}[field]||'';
   const lab={room:_('السكن: غرفة ','Room: '),designation:_('المسمى الوظيفي: ','Job title: '),status:_('حالة العمل: ','Work status: '),visaStatus:_('حالة التأشيرة: ','Visa status: '),department:_('القسم: ','Department: '),section:_('السكشن: ','Section: ')}[field]||'';
   logPush(e,lab+(map?tr(map,e[field]||''):(e[field]||'—'))+' → '+(map?tr(map,val):(val||'—')));e[field]=val;
@@ -3806,6 +3814,7 @@ document.addEventListener('change',ev=>{const t=ev.target;
   else if(t.dataset.chg==='vs')quickSet(t.dataset.k,'visaStatus',t.value);
   else if(t.dataset.chg==='st'){if(t.value==='On Site')openSite(t.dataset.k);else if(t.value==='Working'&&(byKey(t.dataset.k)||{}).status==='On Site')backFromSite(t.dataset.k);else quickSet(t.dataset.k,'status',t.value)}
   else if(t.dataset.chg==='grp')quickSet(t.dataset.k,S.dist.by,t.value);
+  else if(t.dataset.chg==='dpos')setDistPos(t.dataset.k,t.value);
   else if(t.dataset.chg==='lead'){if(t.value)setLead(S.dist.by,t.dataset.g,t.value)}
   else if(t.dataset.chg==='room')quickSet(t.dataset.k,'room',t.value);
   else if(t.dataset.chg==='roomcap'){const R=campRooms();const r=R.find(x=>x.no===t.dataset.r);if(r){r.cap=Math.max(0,parseInt(t.value,10)||0);saveRooms(R).then(ok=>{if(ok){toast(_('تم حفظ السعة','Capacity saved'));render()}})}}

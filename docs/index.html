@@ -1749,20 +1749,19 @@ function grpWorkers(html){try{
  const T=document.createElement('template');T.innerHTML=html;let ch=false;
  T.content.querySelectorAll('table').forEach(t=>{if(t.classList.contains('nogrp'))return;
   const hr=t.tHead&&t.tHead.rows[t.tHead.rows.length-1];const tb=t.tBodies[0];if(!hr||!tb)return;
-  const hs=[...hr.cells].map(c=>c.textContent.trim());const hl=t.classList.contains('hlp');
+  const hs=[...hr.cells].map(c=>c.textContent.trim());
   const dc=hs.findIndex(h=>/^(المهنة|المهن|Designation|Profession|Trade)$/i.test(h));
   const cols=[...hr.cells].reduce((s,c)=>s+(c.colSpan||1),0);
   tb.querySelectorAll('tr.grp-h').forEach(x=>x.remove());
-  const pins=[...tb.rows].filter(r=>r.classList.contains('rlead'));const rows=[...tb.rows].filter(r=>!r.classList.contains('rlead'));if(rows.length<2)return;
+  const rows=[...tb.rows];if(rows.length<2)return;
   const info=rows.map((r,i)=>{let d=null;
    if(dc>=0&&r.cells.length===hr.cells.length)d=r.cells[dc].textContent.trim();
    else{for(const c of r.cells){const k=[c.querySelector('.nm,b'),c].map(x=>x&&x.textContent.trim().toUpperCase());for(const x of k){if(x&&nm[x]!==undefined){d=nm[x];break}}if(d!==null)break}}
-   if(hl&&d!==null){const [g,h]=wTradeH(d);return {r,i,g,h}}
-   return {r,i,g:d===null?OT:cat(d),h:0}});
+   return {r,i,g:d===null?OT:cat(d)}});
   if(info.filter(x=>x.g<OT).length<2)return;
   const ni=[...hr.cells].findIndex(c=>/^(#|م|ت|No\.?|S\.?N)$/i.test(c.textContent.trim().replace(/[▲▼]/g,'').trim()));
-  info.sort((a,b)=>a.g-b.g||a.h-b.h||a.i-b.i);
-  let last=-1,n=pins.filter(p=>ni>=0&&p.cells[ni]&&/^\d+$/.test(p.cells[ni].textContent.trim())).length;tb.innerHTML='';for(const p of pins)tb.appendChild(p);
+  info.sort((a,b)=>a.g-b.g||a.i-b.i);
+  let last=-1,n=0;tb.innerHTML='';
   for(const x of info){
    if(x.g<OT&&x.g!==last){const h=document.createElement('tr');h.className='grp-h';h.innerHTML='<td colspan="'+cols+'" style="background:#eef3fb;font-weight:700;padding:6px 10px;text-align:start">'+wTradeName(x.g)+' ('+info.filter(y=>y.g===x.g).length+')</td>';tb.appendChild(h)}
    last=x.g;
@@ -2154,25 +2153,36 @@ async function showCert(b){const e=byKey(b.empKey)||{name:b.name};await preloadP
 
 /* ---------- new reports ---------- */
 function repDist(){const by=S.dist.by,groups=distGroups(),map=by==='department'?'department':'';const list=vact().sort((a,b)=>a.name.localeCompare(b.name));
-  /* الإدارة دايماً في أول الكشف: مجموعات الإدارة أولاً، وجوه كل مجموعة الإدارة والمشرفين أول صفوف (بعد الفورمن) */
+  /* هيكل الكشف: ملخص ← لكل مجموعة: الفورمن ★ أول صف ← الإدارة والمشرفين ← كل مهنة وتحتها مساعدينها ← باقي المهن.
+     الإدارة دايماً أولاً (مجموعات الإدارة أول الكشف). الفورمن بيظهر مرة واحدة بس على راس المجموعة اللي مسؤول عنها. */
   const mo=e=>{const i=MGMT_ORDER.findIndex(r=>r.test(e.designation||''));return i<0?9:i},isM=e=>rcat(e)==='mgmt';
   const lds={};if(by!=='designation')for(const g of groups){const ld=leadOf(by,g);if(ld)lds[g]=ld}
   const ledK=new Set(Object.values(lds).map(e=>e._k));
-  /* الفورمن يظهر مرة واحدة بس: أول صف في المجموعة اللي هو مسؤول عنها، ومش بيتكرر في مجموعته الأصلية */
-  const rowsOf=g=>{const ld=lds[g],ws=list.filter(e=>(e[by]||'')===g&&!ledK.has(e._k));const ms=ws.filter(isM).sort((a,b)=>mo(a)-mo(b)||a.name.localeCompare(b.name));return {ld,ms,ws:ws.filter(e=>!isM(e)),n:ws.length+(ld?1:0)}};
-  const mShare=g=>{const r=rowsOf(g);return r.n?(r.ms.length+(r.ld&&isM(r.ld)?1:0))/r.n:0};
-  /* حسب الوظيفة: الإدارة أولاً، وبعدين كل مهنة وتحتها مساعدينها (دهان ثم مساعد دهان) */
+  const rowsOf=g=>{const ld=lds[g],ws=list.filter(e=>(e[by]||'')===g&&!ledK.has(e._k));return {ld,ws,n:ws.length+(ld?1:0)}};
+  const mShare=g=>{const r=rowsOf(g);return r.n?(r.ws.filter(isM).length+(r.ld&&isM(r.ld)?1:0))/r.n:0};
   const dOrd=(g,i)=>{const m=isM({designation:g});const [t,h]=wTradeH(g);return [m?0:1,m?i:t,h,i]};
   const gs=by==='designation'?groups.map((g,i)=>[g,dOrd(g,i)]).sort((a,b)=>{for(let k=0;k<4;k++)if(a[1][k]!==b[1][k])return a[1][k]-b[1][k];return 0}).map(x=>x[0]):groups.map((g,i)=>[g,i,mShare(g)]).sort((a,b)=>(b[2]>=.5)-(a[2]>=.5)||(b[2]>=.5&&a[2]>=.5?b[2]-a[2]:0)||a[1]-b[1]).map(x=>x[0]);
-  const all=[...gs,''];
+  const all=[...gs,''].filter(g=>rowsOf(g).n);
   const gName=g=>esc(g?(map?tr(map,g):g):_('غير موزع','Unassigned'));
+  const c6=by==='designation'?_('الصفة','Type'):by==='department'?_('السكشن','Section'):_('القسم','Department');
+  const v6=e=>by==='designation'?kindLabel(rcat(e)):rt(by==='department'?e.section:tr('department',e.department));
+  const TD='border:1px solid #d3dae1;padding:2px 6px;vertical-align:middle';
+  const row=(e,no,kind)=>'<tr style="break-inside:avoid;page-break-inside:avoid'+(kind==='ld'?';background:#fbf5e6':'')+'"><td style="'+TD+';text-align:center;width:8mm">'+no+'</td><td class="tph">'+rAv(e,'tav sm')+'</td><td style="'+TD+';width:20mm">'+rl(e.empId)+'</td><td class="en" style="'+TD+(kind==='ld'?';font-weight:700':'')+'">'+esc(e.name)+(kind==='ld'?' <span style="color:#B39045;font-weight:700;white-space:nowrap">★ '+_('فورمن','Foreman')+'</span>':'')+'</td><td class="en" style="'+TD+'">'+(kind==='hp'?'<span style="color:#8a96a3">↳ </span>':'')+rt(e.designation)+'</td><td style="'+TD+'">'+v6(e)+'</td><td style="'+TD+'">'+esc(tr('status',e.status||''))+'</td></tr>';
+  const sub=(t,c,lvl)=>'<tr style="break-after:avoid;page-break-after:avoid"><td colspan="7" style="'+TD+';background:'+(lvl?'#f3f6f9':'#e7eef7')+';color:#1C5A8A;font-weight:700;padding:4px 10px">'+t+' <span style="color:#5a6878;font-weight:400">('+c+')</span></td></tr>';
+  const block=g=>{const {ld,ws,n}=rowsOf(g);let no=0,body='';
+    if(ld)body+=row(ld,'★','ld');
+    if(by==='designation'){body+=ws.map(e=>row(e,++no)).join('')}
+    else{const ms=ws.filter(isM).sort((a,b)=>mo(a)-mo(b)||a.name.localeCompare(b.name));
+      const tm=new Map();for(const e of ws.filter(e=>!isM(e))){const [t,h]=wTradeH(e.designation);if(!tm.has(t))tm.set(t,[]);tm.get(t).push([e,h])}
+      const ts=[...tm.keys()].sort((a,b)=>a-b),cats=(ms.length?1:0)+ts.length,showSub=cats>1;
+      if(ms.length){if(showSub)body+=sub(_('الإدارة والمشرفين','Management & Supervisors'),ms.length);body+=ms.map(e=>row(e,++no)).join('')}
+      for(const t of ts){const rs=tm.get(t).sort((a,b)=>a[1]-b[1]||a[0].name.localeCompare(b[0].name));if(showSub)body+=sub(wTradeName(t),rs.length,1);body+=rs.map(([e,h])=>row(e,++no,h?'hp':'')).join('')}}
+    return '<section style="margin-top:12px"><h2 style="display:flex;align-items:baseline;gap:8px;break-after:avoid;page-break-after:avoid"><span>'+gName(g)+'</span><span style="color:#5a6878;font-weight:400;font-size:11px">'+n+' '+_('عامل','workers')+'</span></h2>'+
+     '<table class="nogrp"><thead><tr><th style="width:8mm">#</th><th style="width:13mm">'+_('الصورة','Photo')+'</th><th style="width:20mm">'+_('رقم الموظف','Emp. ID')+'</th><th>'+_('الاسم','Name')+'</th><th>'+_('المهنة','Designation')+'</th><th>'+c6+'</th><th>'+_('الحالة','Status')+'</th></tr></thead><tbody>'+body+'</tbody></table></section>'};
+  const box=(n,l,hi)=>'<div style="flex:1 0 30mm;max-width:42mm;'+(hi?'background:#13283C;border-color:#13283C':'')+'"><b'+(hi?' style="color:#fff"':'')+'>'+n+'</b><span'+(hi?' style="color:#cfd8e2"':'')+'>'+l+'</span></div>';
   return rShell(rHead(_('توزيع العمال','Workforce Distribution'),by==='designation'?_('حسب الوظيفة','By job title'):by==='department'?_('حسب القسم','By department'):_('حسب السكشن','By section'))+
-   '<div class="boxes">'+all.map(g=>{const {n}=rowsOf(g);return n?'<div><b>'+n+'</b><span>'+gName(g)+'</span></div>':''}).join('')+'</div>'+
-   all.map(g=>{const {ld,ms,ws,n}=rowsOf(g);if(!n)return '';
-    const sh=(t,c)=>'<tr class="rlead"><td colspan="7" style="background:#eef3fb;font-weight:700;padding:6px 10px;text-align:start">'+t+' ('+c+')</td></tr>';
-    const row=(e,no,lead,pin)=>'<tr'+(lead?' class="rlead" style="background:#fbf5e6"':pin?' class="rlead"':'')+'><td>'+no+'</td><td class="tph">'+rAv(e,'tav sm')+'</td><td>'+rl(e.empId)+'</td><td class="en"'+(lead?' style="font-weight:700"':'')+'>'+esc(e.name)+(lead?' <span style="color:#B39045;font-weight:700">★ '+_('فورمن','Foreman')+'</span>':'')+'</td><td class="en">'+rt(e.designation)+'</td><td>'+(by==='designation'?kindLabel(rcat(e)):rt(by==='department'?e.section:tr('department',e.department)))+'</td><td>'+esc(tr('status',e.status||''))+'</td></tr>';
-    return '<h2>'+gName(g)+' <span style="color:#5a6878;font-weight:400">('+n+')</span></h2><table class="hlp"><thead><tr><th>#</th><th>'+_('الصورة','Photo')+'</th><th>'+_('رقم الموظف','Emp. ID')+'</th><th>'+_('الاسم','Name')+'</th><th>'+_('المهنة','Designation')+'</th><th>'+(by==='designation'?_('الصفة','Type'):by==='department'?_('السكشن','Section'):_('القسم','Department'))+'</th><th>'+_('الحالة','Status')+'</th></tr></thead><tbody>'+
-    (ld?row(ld,'★',true):'')+(ms.length&&ws.length?sh(_('الإدارة والمشرفين','Management & Supervisors'),ms.length):'')+ms.map((e,i)=>row(e,i+1,false,true)).join('')+(ms.length&&ws.length?sh(_('العمال','Workers'),ws.length):'')+ws.map((e,i)=>row(e,ms.length+i+1,false)).join('')+'</tbody></table>'}).join(''),false)}
+   '<div class="boxes" style="flex-wrap:wrap">'+box(list.length,_('إجمالي العمال','Total workers'),1)+all.map(g=>box(rowsOf(g).n,gName(g))).join('')+'</div>'+
+   all.map(block).join(''),false)}
 const RCATS=[['mgmt',['الإدارة والمشرفين','Management & Supervisors'],/engineer|coordinator|manager|supervisor|foreman|forman/i],['fab',['التصنيع','Fabricators'],/^(?!.*alumin).*(fabricat|fitter)/i],['weld',['اللحامين','Welders'],/weld/i],['alu',['الألمنيوم','Aluminium'],/alumin/i],['op',['مشغلي الماكينات','Machine Operators'],/operator/i],['paint',['الدهانين','Painters'],/paint/i],['help',['المساعدين','Helpers'],/helper/i],['drv',['السواقين','Drivers'],/driver/i]];
 const MGMT_ORDER=[/engineer/i,/coordinator|manager/i,/factory foreman/i,/foreman|forman|supervisor/i];
 function rcat(e){if(e.regCat&&(e.regCat==='other'||RCATS.some(c=>c[0]===e.regCat)))return e.regCat;const d=e.designation||'';for(const [k,,re] of RCATS)if(re.test(d))return k;return 'other'}

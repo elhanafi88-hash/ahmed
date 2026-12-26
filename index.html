@@ -2882,6 +2882,8 @@ async function attFlush(){if(attSaving||!attDirty||!S.db)return;attSaving=true;a
 const monDays=m=>{const [y,mm]=m.split('-').map(Number);return new Date(y,mm,0).getDate()};
 const dstr=(m,d)=>m+'-'+pad(d);
 const OFFDAY=0,SUN_END='13:00',SUN_OT=6;const isFri=(m,d)=>pd(dstr(m,d)).getDay()===OFFDAY;
+/* official public holidays: hours worked are all overtime, no break deducted (same as Sunday) */
+const HOLIDAYS=new Set(['2026-12-02','2026-12-03']);const isRest=(m,d)=>isFri(m,d)||HOLIDAYS.has(dstr(m,d));
 /* shift: start / end / break (minutes) -> standard hours */
 const SHIFT=()=>({s:'07:00',e:S.lists.shiftEnd||'16:00',b:S.lists.shiftBreak==null||S.lists.shiftBreak===''?60:num(S.lists.shiftBreak)});
 const tmin=t=>{if(!t)return null;const [h,m]=String(t).split(':').map(Number);return isNaN(h)?null:h*60+(m||0)};
@@ -2952,7 +2954,7 @@ function sickTxt(k,l){const mp=sickMap(k),c={F:0,H:0,N:0,B:0};let ref=TODAY;
   return _('مرضي: ','Sick: ')+parts.join(' · ')+' — '+(o.prob?_('في فترة التجربة لحد ','On probation until ')+dmy(o.probEnd)+' ('+_('المرضي من غير مرتب','sick leave unpaid')+')':_('اتبقى ','Left ')+o.left+' '+_('يوم','days')+' ('+o.lf+' '+_('كامل','full')+' · '+o.lh+' '+_('نص','half')+' · '+o.ln+' '+_('بدون','unpaid')+') '+_('لحد ','until ')+dmy(o.to))}
 const attTime=(k,m,d)=>{const r=(attDoc(m)||{rows:{}}).rows[k];return r&&r.t&&r.t[d]||null};
 /* per-day hours: [worked, overtime] */
-function dayHours(k,m,d){const [c]=attCell(k,m,d);if(c!=='P')return [0,0];const tm=attTime(k,m,d),sun=isFri(m,d);
+function dayHours(k,m,d){const [c]=attCell(k,m,d);if(c!=='P')return [0,0];const tm=attTime(k,m,d),sun=isRest(m,d);
   if(!tm){const std=stdH(k);return sun?[SUN_OT,SUN_OT]:[std,0]}
   const w=workedH(tm.i,tm.o,sun?0:undefined);return sun?[w,w]:[w,Math.max(0,Math.round((w-stdH(k))*10)/10)]}
 function attSum(k,m){const doc=attDoc(m);if(!doc||!Object.keys(doc.rows).length)return null;const t=attRowTot(k,m);return{...t,ot:t.otAll}}
@@ -3242,7 +3244,7 @@ function attPaintRow(k){const m=S.af.m,tr_=document.querySelector('tr[data-k="'+
   for(const td of tr_.querySelectorAll('td.at-c'))td.innerHTML=cellHtml(k,m,+td.dataset.d);
   const t=attRowTot(k,m),tds=tr_.querySelectorAll('.at-t');tds[0].textContent=t.P;tds[1].textContent=t.sun;tds[2].textContent=t.A;tds[3].innerHTML=lsInner(t);tds[3].title=lsTitle(t);tds[3].classList.toggle('sk',!!(t.sH||t.sN));tds[4].textContent=t.U;tds[5].textContent=hfmt(t.hrs);tds[6].innerHTML=hfmt(t.otT)+(t.x?' <small>+'+hfmt(t.x)+'</small>':'');tr_.querySelector('.at-pay').textContent=t.pay}
 function openAttTime(k,d){const m=S.af.m,sh=SHIFT(),all=!k;const e=k&&byKey(k);const tm=k?attTime(k,m,d):null;const date=dstr(m,d);
-  const sun=isFri(m,d);
+  const sun=isRest(m,d);
   modal('<form id="atform" class="mbox narrow"><div class="m-h"><h3>'+(all?_('ساعات يوم ','Times for ')+dmy(date)+' · '+_('لكل العمال','everyone'):_('ساعات الدخول والخروج','In / out times'))+'</h3><span class="sp"></span><button type="button" class="btn sm" data-act="mclose">✕</button></div><div class="m-b">'+
    (e?'<div style="display:flex;gap:10px;align-items:center;margin-bottom:12px">'+avatar(e)+'<div><div class="nm">'+esc(e.name)+newPill(e)+leftPill(e)+'</div><div class="sub">'+dmy(date)+' · '+pd(date).toLocaleDateString('en-GB',{weekday:'long'})+'</div></div></div>':'<p class="muted" style="margin:0 0 10px">'+_('هيتسجل للعمال اللي في القايمة دلوقتي، ما عدا الغايب والإجازة.','Applies to the workers listed now, except absent and on leave.')+'</p>')+
    (sun?'<div class="note" style="margin-bottom:10px">'+_('يوم أحد: كل الساعات هتتحسب إضافي.','Sunday: every hour counts as overtime.')+'</div>':'')+

@@ -813,7 +813,7 @@ function kGo(){const r=kFind(K.code);K.err='';if(!r.length){K.err='Code not foun
 async function kPunch(x){if(K.busy||!K.k)return;if(!S.db)return toast('Saving not available');K.busy=true;const k=K.k;const {ymd,hm}=kNow();const SH=SHIFT();let note='';
   try{const o=kRow(k,ymd,true);const r=o.r,d=o.d;r.k=r.k||{};r.k[d]=r.k[d]||[];r.k[d].push({x,t:hm,at:Date.now()});r.d[d]='P';
     const ins=r.k[d].filter(z=>z.x==='in');const firstIn=ins.length?ins[0].t:'';
-    if(x==='out'){let i=firstIn||(r.t&&r.t[d]&&r.t[d].i)||SH.s;if(!firstIn&&!(r.t&&r.t[d]))note='No IN recorded — counted from 7 AM';if(tmin(i)<tmin(SH.s))i=SH.s;r.t=r.t||{};r.t[d]={i,o:hm}}
+    if(x==='out'){let i=firstIn||(r.t&&r.t[d]&&r.t[d].i)||SH.s;if(!firstIn&&!(r.t&&r.t[d]))note='No IN recorded — counted from 7 AM';if(tmin(i)<tmin(SH.s))i=SH.s;r.t=r.t||{};r.t[d]={i,o:outRound(hm)}}
     kSaving=true;try{await S.db.collection('attendance').doc(o.m).set(S.att[o.m]);savedFlash&&savedFlash()}finally{kSaving=false}
     K.done={k,x,t:hm,note};K.k=null;K.code='';K.list=null}catch(err){toast(ERRSAVE())}finally{K.busy=false}
   renderKiosk($('#view'))}
@@ -2900,6 +2900,8 @@ function parseT(v,kind){v=String(v==null?'':v).trim().toLowerCase().replace(/[٠
   else if(h>=1&&h<=11&&(kind==='out'||h<=4))h+=12;
   return pad(h)+':'+pad(mi)}
 const tIn=(attrs,val,kind)=>'<input type="text" inputmode="text" autocomplete="off" class="tin" dir="ltr" '+attrs+' value="'+esc(val?hm12(val):'')+'">';
+/* check-out from 6:50 PM to 6:59 PM is recorded as 7:00 PM (the raw tablet punch stays in r.k) */
+const outRound=t=>/^18:5\d$/.test(t||'')?'19:00':t;
 const hfmt=h=>h?(Math.round(h*10)/10).toString():'0';
 function leaveCodeOn(k,date){const l=S.leaves.find(x=>x.empKey===k&&x.from<=date&&x.to>=date&&!(x.returned&&x.returned<=date));return l?(LVCODE[l.type]||'L'):''}
 /* overdue from leave: the days after a leave's end until the return is recorded count as absent (shown automatically, any manual mark overrides).
@@ -3235,7 +3237,7 @@ function renderAtt(v){const f=S.af,m=f.m,n=monDays(m),doc=attDoc(m),list=attList
     attTotCells(k,m).replace('<td class="at-pay">','<td><input type="number" class="pin at-ot" min="0" step="any" data-aot="'+k+'" value="'+(doc&&doc.rows[k]&&doc.rows[k].ot?num(doc.rows[k].ot):'')+'"></td><td class="at-pay">')+'</tr>'}).join('')+
    '</tbody></table></div></section>'+attXPanel(m)}
 function attSet(k,d,code){lwdReset();const m=S.af.m,doc=attDoc(m,true);const r=doc.rows[k]=doc.rows[k]||{d:{},ot:''};r.d=r.d||{};if(code==='X'||!code){delete r.d[d];if(r.t)delete r.t[d]}else{r.d[d]=code;if(code!=='P'&&r.t)delete r.t[d]}}
-function attSetTime(k,d,i,o){lwdReset();const m=S.af.m,doc=attDoc(m,true);const r=doc.rows[k]=doc.rows[k]||{d:{},ot:''};r.d=r.d||{};r.t=r.t||{};if(!i||!o){delete r.t[d];return}r.t[d]={i,o};r.d[d]='P'}
+function attSetTime(k,d,i,o){lwdReset();const m=S.af.m,doc=attDoc(m,true);const r=doc.rows[k]=doc.rows[k]||{d:{},ot:''};r.d=r.d||{};r.t=r.t||{};if(!i||!o){delete r.t[d];return}r.t[d]={i,o:outRound(o)};r.d[d]='P'}
 function attPaintRow(k){const m=S.af.m,tr_=document.querySelector('tr[data-k="'+k+'"]');if(!tr_)return;
   for(const td of tr_.querySelectorAll('td.at-c'))td.innerHTML=cellHtml(k,m,+td.dataset.d);
   const t=attRowTot(k,m),tds=tr_.querySelectorAll('.at-t');tds[0].textContent=t.P;tds[1].textContent=t.sun;tds[2].textContent=t.A;tds[3].innerHTML=lsInner(t);tds[3].title=lsTitle(t);tds[3].classList.toggle('sk',!!(t.sH||t.sN));tds[4].textContent=t.U;tds[5].textContent=hfmt(t.hrs);tds[6].innerHTML=hfmt(t.otT)+(t.x?' <small>+'+hfmt(t.x)+'</small>':'');tr_.querySelector('.at-pay').textContent=t.pay}

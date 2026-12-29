@@ -2006,6 +2006,8 @@ function renderDist(v){const d=S.dist;
   (d.by==='section'&&!(S.lists.sections||[]).length?'<span class="muted">'+_('أضف أسماء السكاشن من الإعدادات أولاً.','Add section names in Settings first.')+'</span>':'')+'</div>'+
   '<div class="board" id="dboard"></div>';fillDist()}
 function distGroups(){const by=S.dist.by;if(by==='designation'){const out=[];for(const g of jobGroups(vact()))for(const e of g[2]){const v=e.designation||'';if(v&&!out.includes(v))out.push(v)}return out}if(by==='department')return listOf('departments','department');const base=[...(S.lists.sections||[])];for(const e of S.emps)if(e.section&&!base.includes(e.section))base.push(e.section);return base}
+/* الإدارة قسم لوحده ودايماً أول واحد في التوزيع (الشاشة والكشف المطبوع)، بنفس أسماء وترتيب كشف الرواتب */
+const DIST_M='\u0001mgmt',isDM=e=>!!e&&PAY_MGMT.includes(e._k),distKey=(e,by)=>isDM(e)?DIST_M:(e[by]||''),byDM=(a,b)=>PAY_MGMT.indexOf(a._k)-PAY_MGMT.indexOf(b._k);
 function leadsOf(by){return ((S.lists.leads||{})[by])||{}}
 function leadOf(by,g){const k=leadsOf(by)[g];const e=k&&byKey(k);return e&&!INACTIVE.has(e.status)?e:null}
 async function setLead(by,g,k){if(!canWrite())return;const Ls=JSON.parse(JSON.stringify(S.lists));Ls.leads=Ls.leads||{};const m=Ls.leads[by]||{};if(k)m[g]=k;else delete m[g];Ls.leads[by]=m;try{await S.db.doc('config/lists').set(Ls);S.lists=Ls;const e=k&&byKey(k);toast(e?e.name+' ← '+_('فورمن ','Foreman of ')+g:_('اتشال الفورمن','Foreman removed'));fillDist()}catch(err){toast(ERRSAVE())}}
@@ -2013,14 +2015,16 @@ function fillDist(){const b=$('#dboard');if(!b)return;const by=S.dist.by,q=S.dis
   const list=vact().filter(e=>!q||[e.name,e.empId,e.designation].join(' ').toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
   const groups=distGroups(),map=by==='department'?'department':'';
   $('#dcount').textContent=list.length+' '+_('عامل','workers');
-  b.innerHTML=[...groups,''].map(g=>{const ws=list.filter(e=>(e[by]||'')===g);if(g===''&&!ws.length)return '';
-    const canLead=g&&by!=='designation',ld=canLead?leadOf(by,g):null,lk=ld?ld._k:'';
+  b.innerHTML=[DIST_M,...groups,''].map(g=>{const isM=g===DIST_M,ws=list.filter(e=>distKey(e,by)===g);if((g===''||isM)&&!ws.length)return '';
+    if(by==='designation'&&!ws.length&&vact().some(e=>isDM(e)&&e.designation===g))return '';
+    if(isM)ws.sort(byDM);
+    const canLead=g&&!isM&&by!=='designation',ld=canLead?leadOf(by,g):null,lk=ld?ld._k:'';
     if(ld)ws.sort((a,b)=>(b._k===lk)-(a._k===lk));
     const leadOn=e=>by==='designation'?[]:Object.entries(leadsOf(by)).filter(([gg,kk])=>kk===e._k&&groups.includes(gg)).map(([gg])=>gg);
     const leadSel=canLead?'<div class="lead-row"><b>★ '+_('الفورمن','Foreman')+'</b><select data-chg="lead" data-g="'+esc(g)+'" aria-label="'+_('اختار الفورمن','Choose foreman')+'"><option value="">'+_('— بدون —','— None —')+'</option>'+
       active().slice().sort((a,b)=>a.name.localeCompare(b.name)).map(e=>'<option value="'+e._k+'"'+(e._k===lk?' selected':'')+'>'+esc(e.name)+(e.empId?' ('+esc(e.empId)+')':'')+((e[by]||'')!==g?' · '+esc(e[by]?(map?tr(map,e[by]):e[by]):_('غير موزع','Unassigned')):'')+'</option>').join('')+'</select>'+(ld?'<button type="button" class="btn sm" data-act="leadclr" data-g="'+esc(g)+'" title="'+_('شيل الفورمن','Remove foreman')+'">✕</button>':'')+'</div>':'';
-    return '<section class="col'+(g?'':' none')+'"><div class="col-h"><h3>'+esc(g?(map?tr(map,g):g):_('غير موزع','Unassigned'))+'</h3><span class="sp"></span><span class="cb">'+ws.length+'</span></div>'+leadSel+
-     (ld&&(ld[by]||'')!==g?'<div class="wk lead">'+avatar(ld)+'<div class="wk-t" data-act="open" data-k="'+ld._k+'"><div class="nm">'+esc(ld.name)+newPill(ld)+'<span class="lead-tag">★ '+_('فورمن','Foreman')+'</span></div><div class="sub">'+(ld.empId?'<span class="id">'+esc(ld.empId)+'</span> · ':'')+esc(ld.designation||'')+' · '+_('من ','from ')+esc(ld[by]?(map?tr(map,ld[by]):ld[by]):_('غير موزع','Unassigned'))+'</div></div></div>':'')+
+    return '<section class="col'+(g?'':' none')+'"><div class="col-h"><h3>'+esc(isM?_('الإدارة','Management'):g?(map?tr(map,g):g):_('غير موزع','Unassigned'))+'</h3><span class="sp"></span><span class="cb">'+ws.length+'</span></div>'+leadSel+
+     (ld&&distKey(ld,by)!==g?'<div class="wk lead">'+avatar(ld)+'<div class="wk-t" data-act="open" data-k="'+ld._k+'"><div class="nm">'+esc(ld.name)+newPill(ld)+'<span class="lead-tag">★ '+_('فورمن','Foreman')+'</span></div><div class="sub">'+(ld.empId?'<span class="id">'+esc(ld.empId)+'</span> · ':'')+esc(ld.designation||'')+' · '+_('من ','from ')+esc(isDM(ld)?_('الإدارة','Management'):ld[by]?(map?tr(map,ld[by]):ld[by]):_('غير موزع','Unassigned'))+'</div></div></div>':'')+
      '<div class="col-b">'+
      (ws.length?ws.map(e=>'<div class="wk'+(e._k===lk?' lead':'')+'">'+avatar(e)+'<div class="wk-t" data-act="open" data-k="'+e._k+'"><div class="nm">'+esc(e.name)+newPill(e)+leadOn(e).map(gg=>'<span class="lead-tag">★ '+(gg===g?_('فورمن','Foreman'):_('فورمن ','Foreman · ')+esc(map?tr(map,gg):gg))+'</span>').join('')+'</div><div class="sub">'+(e.empId?'<span class="id">'+esc(e.empId)+'</span> · ':'')+esc(e.designation||'')+(by==='section'&&e.department?' · '+esc(tr('department',e.department)):'')+'</div></div>'+
       '<div class="mvs"><select class="mv" data-chg="grp" data-k="'+e._k+'" aria-label="'+_('نقل إلى','Move to')+'" title="'+_('نقل إلى','Move to')+'">'+opts(groups,e[by]||'',map,_('غير موزع','Unassigned'))+'</select>'+
@@ -2398,7 +2402,8 @@ async function showCert(b){const e=byKey(b.empKey)||{name:b.name};await preloadP
 /* ---------- new reports ---------- */
 function repDist(){const by=S.dist.by,groups=distGroups(),map=by==='department'?'department':'';const list=vact().sort((a,b)=>a.name.localeCompare(b.name));
   /* هيكل الكشف: ملخص ← لكل مجموعة: الفورمن ★ أول صف ← الإدارة والمشرفين ← كل مهنة وتحتها مساعدينها ← باقي المهن.
-     الإدارة دايماً أولاً (مجموعات الإدارة أول الكشف). الفورمن بيظهر مرة واحدة بس على راس المجموعة اللي مسؤول عنها. */
+     الإدارة دايماً أولاً (مجموعات الإدارة أول الكشف). الفورمن بيظهر مرة واحدة بس على راس المجموعة اللي مسؤول عنها،
+     ولو هو من الإدارة بيفضل في قسم الإدارة ويتكتب اسمه جنب عنوان مجموعته (زي كشف الرواتب) عشان مايتعدش مرتين. */
   const mo=e=>{const i=MGMT_ORDER.findIndex(r=>r.test(e.designation||''));return i<0?9:i},isM=e=>rcat(e)==='mgmt';
   /* الترتيب بالأقدمية: الأقدم في الشركة الأول (تاريخ الانضمام) */
   /* العمال القدام اللي مالهمش تاريخ انضمام بياخدوا تاريخ آخر عامل متسجل قبلهم في السجل (بالرقم المسلسل)، فيفضلوا في مكانهم الطبيعي ومش بيتأخروا لآخر القايمة */
@@ -2406,14 +2411,14 @@ function repDist(){const by=S.dist.by,groups=distGroups(),map=by==='department'?
   const jd=e=>ISO_D.test(e.joinDate||'')?e.joinDate:(est[e._k]||'9999');
   const dp=e=>e.distPos==='top'?-1:e.distPos==='bottom'?1:0;
   const sen=(a,b)=>dp(a)-dp(b)||(jd(a)<jd(b)?-1:jd(a)>jd(b)?1:0)||(num(a.sn)||1e9)-(num(b.sn)||1e9)||a.name.localeCompare(b.name);
-  const lds={};if(by!=='designation')for(const g of groups){const ld=leadOf(by,g);if(ld)lds[g]=ld}
+  const lds={},mLds={};if(by!=='designation')for(const g of groups){const ld=leadOf(by,g);if(ld)(isDM(ld)?mLds:lds)[g]=ld}
   const ledK=new Set(Object.values(lds).map(e=>e._k));
-  const rowsOf=g=>{const ld=lds[g],ws=list.filter(e=>(e[by]||'')===g&&!ledK.has(e._k));return {ld,ws,n:ws.length+(ld?1:0)}};
+  const rowsOf=g=>{const ld=lds[g],ws=list.filter(e=>distKey(e,by)===g&&!ledK.has(e._k));return {ld,ws,n:ws.length+(ld?1:0)}};
   const mShare=g=>{const r=rowsOf(g);return r.n?(r.ws.filter(isM).length+(r.ld&&isM(r.ld)?1:0))/r.n:0};
   const dOrd=(g,i)=>{const m=isM({designation:g});const [t,h]=wTradeH(g);return [m?0:1,m?i:t,h,i]};
   const gs=by==='designation'?groups.map((g,i)=>[g,dOrd(g,i)]).sort((a,b)=>{for(let k=0;k<4;k++)if(a[1][k]!==b[1][k])return a[1][k]-b[1][k];return 0}).map(x=>x[0]):groups.map((g,i)=>[g,i,mShare(g)]).sort((a,b)=>(b[2]>=.5)-(a[2]>=.5)||(b[2]>=.5&&a[2]>=.5?b[2]-a[2]:0)||a[1]-b[1]).map(x=>x[0]);
-  const all=[...gs,''].filter(g=>rowsOf(g).n);
-  const gName=g=>esc(g?(map?tr(map,g):g):_('غير موزع','Unassigned'));
+  const all=[DIST_M,...gs,''].filter(g=>rowsOf(g).n);
+  const gName=g=>esc(g===DIST_M?_('الإدارة','Management'):g?(map?tr(map,g):g):_('غير موزع','Unassigned'));
   const c6=by==='designation'?_('الصفة','Type'):by==='department'?_('السكشن','Section'):_('القسم','Department');
   const v6=e=>by==='designation'?kindLabel(rcat(e)):rt(by==='department'?e.section:tr('department',e.department));
   const TD='border:1px solid #d3dae1;padding:2px 6px;vertical-align:middle';
@@ -2421,7 +2426,8 @@ function repDist(){const by=S.dist.by,groups=distGroups(),map=by==='department'?
   const sub=(t,c,lvl)=>'<tr style="break-after:avoid;page-break-after:avoid"><td colspan="7" style="'+TD+';background:'+(lvl?'#f3f6f9':'#e7eef7')+';color:#1C5A8A;font-weight:700;padding:4px 10px">'+t+' <span style="color:#5a6878;font-weight:400">('+c+')</span></td></tr>';
   const block=g=>{const {ld,ws,n}=rowsOf(g);let no=0,body='';
     if(ld)body+=row(ld,'★','ld');
-    if(by==='designation'){body+=ws.slice().sort(sen).map(e=>row(e,++no)).join('')}
+    if(g===DIST_M)body+=ws.sort(byDM).map(e=>row(e,++no)).join('');
+    else if(by==='designation'){body+=ws.slice().sort(sen).map(e=>row(e,++no)).join('')}
     else{const ms=ws.filter(isM).sort((a,b)=>mo(a)-mo(b)||sen(a,b));
       const tm=new Map();for(const e of ws.filter(e=>!isM(e))){const [t,h]=wTradeE(e);if(!tm.has(t))tm.set(t,[]);tm.get(t).push([e,h])}
       /* المساعدين العموم دايماً تحت الأساسيين: لو المجموعة فيها مهنة أساسية واحدة بس ينضموا تحتها، وإلا ييجوا آخر المجموعة */
@@ -2431,7 +2437,7 @@ function repDist(){const by=S.dist.by,groups=distGroups(),map=by==='department'?
       const ts=[...tm.keys()].sort((a,b)=>tk(a)-tk(b)),cats=(ms.length?1:0)+ts.length,showSub=cats>1;
       if(ms.length){if(showSub)body+=sub(_('الإدارة والمشرفين','Management & Supervisors'),ms.length);body+=ms.map(e=>row(e,++no)).join('')}
       for(const t of ts){const rs=tm.get(t).sort((a,b)=>a[1]-b[1]||sen(a[0],b[0]));if(showSub)body+=sub(wTradeName(t),rs.length,1);body+=rs.map(([e,h])=>row(e,++no,h?'hp':'')).join('')}}
-    return '<section style="margin-top:12px"><h2 style="display:flex;align-items:baseline;gap:8px;break-after:avoid;page-break-after:avoid"><span>'+gName(g)+'</span><span style="color:#5a6878;font-weight:400;font-size:11px">'+n+' '+_('عامل','workers')+'</span></h2>'+
+    return '<section style="margin-top:12px"><h2 style="display:flex;align-items:baseline;gap:8px;break-after:avoid;page-break-after:avoid"><span>'+gName(g)+'</span><span style="color:#5a6878;font-weight:400;font-size:11px">'+n+' '+_('عامل','workers')+'</span>'+(mLds[g]?'<span style="color:#B39045;font-size:11px">★ '+_('الفورمن: ','Foreman: ')+'<bdi>'+esc(mLds[g].name)+'</bdi></span>':'')+'</h2>'+
      '<table class="nogrp"><thead><tr><th style="width:8mm">#</th><th style="width:13mm">'+_('الصورة','Photo')+'</th><th style="width:20mm">'+_('رقم الموظف','Emp. ID')+'</th><th>'+_('الاسم','Name')+'</th><th>'+_('المهنة','Designation')+'</th><th>'+c6+'</th><th>'+_('الحالة','Status')+'</th></tr></thead><tbody>'+body+'</tbody></table></section>'};
   const box=(n,l,hi)=>'<div style="flex:1 0 30mm;max-width:42mm;'+(hi?'background:#13283C;border-color:#13283C':'')+'"><b'+(hi?' style="color:#fff"':'')+'>'+n+'</b><span'+(hi?' style="color:#cfd8e2"':'')+'>'+l+'</span></div>';
   return rShell(rHead(_('توزيع العمال','Workforce Distribution'),by==='designation'?_('حسب الوظيفة','By job title'):by==='department'?_('حسب القسم','By department'):_('حسب السكشن','By section'))+

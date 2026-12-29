@@ -261,7 +261,7 @@ legend{font-weight:600;font-size:13px;color:var(--teal);padding:0;margin-bottom:
 .av.xl{width:100%;height:auto;aspect-ratio:1/1;border-radius:0;font-size:30px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--surface)}
 .seg button{border:0;background:none;padding:7px 14px;cursor:pointer;font-weight:500;color:var(--muted)}
-.tw .dutyb{display:inline-block;margin-top:3px;padding:2px 9px;border-radius:5px;background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:700}.tw tr.dty:not(.sel) td{background:color-mix(in srgb,#E3A008 13%,var(--surface))}.tw tr.dty td:first-child{box-shadow:inset -4px 0 0 #C98A12}[dir=ltr] .tw tr.dty td:first-child{box-shadow:inset 4px 0 0 #C98A12}
+.tw .dutyb{display:block;width:fit-content;margin-top:3px;padding:2px 9px;border-radius:5px;background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:700}.tw tr.dty:not(.sel) td{background:color-mix(in srgb,#E3A008 13%,var(--surface))}.tw tr.dty td:first-child{box-shadow:inset -4px 0 0 #C98A12}[dir=ltr] .tw tr.dty td:first-child{box-shadow:inset 4px 0 0 #C98A12}
 .tw tr.tg td{background:var(--bg);font-size:12.5px;color:var(--muted)}.tw tr.tg b{color:var(--ink)}
 .seg button.on{background:var(--accent);color:var(--accent-ink)}
 .seg.gwt button{padding:6px 12px;font-weight:600}.seg.gwt small{font-weight:500;opacity:.75;margin-inline-start:3px}.seg.gwt.act{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 25%,transparent)}
@@ -2121,7 +2121,7 @@ function dutyTag(e){const gs=Object.keys(leadsOf('section')).filter(g=>{const l=
   return gs.length?'<div class="dutyb" dir="auto">★ '+_('مسؤول قسم ','In charge of ')+gs.map(esc).join(_(' و',' & '))+'</div>':''}
 /* rows of the people in charge stand out: tinted, with a bar on the starting edge and the duty as a badge */
 const dutyCls=e=>dutyTag(e)?' dty':'';
-const DUTY_CSS='.rp .dutyb{display:inline-block;margin-top:2px;padding:1px 5px;border-radius:3px;background:#1C5A8A;color:#fff;font-size:8.5px;font-weight:700;line-height:1.5;white-space:normal;-webkit-print-color-adjust:exact;print-color-adjust:exact}.rp tr.dty td{background:#fff3d6!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.rp tr.dty td:first-child{border-inline-start:4px solid #C98A12;font-weight:700}';
+const DUTY_CSS='.rp .dutyb{display:block;width:fit-content;margin-top:2px;padding:1px 5px;border-radius:3px;background:#1C5A8A;color:#fff;font-size:8.5px;font-weight:700;line-height:1.5;white-space:normal;-webkit-print-color-adjust:exact;print-color-adjust:exact}.rp tr.dty td{background:#fff3d6!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.rp tr.dty td:first-child{border-inline-start:4px solid #C98A12;font-weight:700}';
 /* trade sub-headings inside a big section: worker key of each trade's first row → [trade, count, total] */
 function secRuns(ws,x,val){const out=new Map();if(!x||ws.length<SEC_BIG)return out;let last=null,c=null;
   for(const e of ws){const id=x.ld&&x.ld._k===e._k?'lead':payTr(e);if(id!==last){c=[id==='lead'?_('الفورمن','Foreman'):payGrpName(id),0,0];out.set(e._k,c);last=id}c[1]++;c[2]+=val(e)}if(out.size<2)out.clear();return out}

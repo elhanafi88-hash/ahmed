@@ -1647,7 +1647,7 @@ const REP_CSS=`.rp.ofl{padding:0;width:210mm;background:none;box-shadow:none;fon
 .rp .rtab.slim td{padding:2px 5px;font-size:10px}
 .rp .pvr{display:inline-block;white-space:nowrap;margin:1px 0;padding:1px 5px;border:1px solid #C9B3EC;border-radius:3px;background:#F0E9FB;color:#5B2A9D;font-size:9.5px;line-height:1.35;-webkit-print-color-adjust:exact;print-color-adjust:exact}.rp .rss td.rsp .pvr b{color:#5B2A9D}
 .rp .rtab td{vertical-align:middle}
-.rp tr.grp td{background:#e8f0f7;color:#1C5A8A;font-size:11px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.rp tr.grp{display:table-row}.rp tr.grp td{background:#e8f0f7;color:#1C5A8A;font-size:11px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .rp tr.grp td span{color:#5a6878}
 .rp tr.sub-t td{background:#f6f9fb;color:#5a6878;font-size:10px}
 .rp .rgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
@@ -2089,7 +2089,7 @@ function repSalaries(){const G=salList();let n=0,T=0;
   const body=G.map(([k,l,ws])=>{const st=ws.reduce((s,e)=>s+totalOf(e),0);T+=st;return '<tr class="grp"><td colspan="12"><b>'+esc(l)+'</b> <span>('+ws.length+')</span> <span class="rkt'+(k==='mgmt'?' emp':'')+'">'+kindLabel(k)+'</span></td></tr>'+ws.map(e=>{n++;const r=lastRaise(e);return '<tr><td>'+n+'</td><td class="tph">'+rAv(e,'tav sm')+'</td><td>'+rl(e.empId)+'</td><td class="en" style="font-weight:600">'+esc(e.name)+'</td><td class="en">'+rt(e.designation)+'</td><td>'+kindLabel(k)+'</td><td class="ltr">'+money(e.basic)+'</td><td class="ltr">'+money(e.housing)+'</td><td class="ltr">'+money(e.transport)+'</td><td class="ltr">'+money(e.otherAllow)+'</td><td class="ltr"><b>'+money(totalOf(e))+'</b></td><td>'+(r?'<span class="ltr" style="color:#1b7349">+'+money(r.amount)+'</span><br><span class="ltr" style="color:#8a96a3">'+dmy(r.d)+'</span>':'<span class="mu">—</span>')+'</td></tr>'}).join('')+'<tr class="sub-t"><td colspan="10" style="text-align:end">'+_('إجمالي ','Subtotal ')+esc(l)+'</td><td class="ltr"><b>'+money(st)+'</b></td><td></td></tr>'}).join('');
   return rShell(rHead(_('كشف رواتب العمال','Workers Salary Sheet'),esc(catName(S.sal.cat))+' · '+n+' '+_('عامل','workers')+' · '+_('المبالغ شهرية بالدرهم','Monthly amounts in AED'))+
    '<table class="rtab slim nogrp"><thead><tr><th>#</th><th>'+_('الصورة','Photo')+'</th><th>'+_('رقم الموظف','Emp. ID')+'</th><th>'+_('الاسم','Name')+'</th><th>'+_('المهنة','Designation')+'</th><th>'+_('الصفة','Type')+'</th><th>'+_('الأساسي','Basic')+'</th><th>'+_('سكن','Housing')+'</th><th>'+_('مواصلات','Transport')+'</th><th>'+_('أخرى','Other')+'</th><th>'+_('الإجمالي','Total')+'</th><th>'+_('آخر زيادة','Last raise')+'</th></tr></thead><tbody>'+body+
-   '<tr style="background:#13283C;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact"><td colspan="10" style="text-align:end;color:#fff"><b>'+_('الإجمالي العام','Grand total')+'</b></td><td class="ltr" style="color:#fff"><b>'+money(T)+'</b></td><td></td></tr></tbody></table>',false)}
+   '<tr style="background:#13283C;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact"><td colspan="10" style="text-align:end;color:#fff"><b>'+_('الإجمالي العام','Grand total')+'</b></td><td class="ltr" style="color:#fff"><b>'+money(T)+'</b></td><td></td></tr></tbody></table>',true)}
 
 /* ---------- raise review (efficiency based) ---------- */
 const RATES=[[5,['ممتاز','Excellent'],'ok'],[4,['جيد جداً','Very good'],'ok'],[3,['جيد','Good'],'info'],[2,['مقبول','Fair'],'warn'],[1,['ضعيف','Weak'],'bad']];

@@ -2112,7 +2112,7 @@ const salGroupsOf=list=>salBySec()?secGroupsOf(list):depGroupsOf(list);
 const salByTxt=()=>salBySec()?_('حسب السكشن','By section'):_('حسب الأقسام','By department');
 const secLead=x=>x&&x.ld?_('الفورمن: ','Foreman: ')+'<span class="ltr" dir="ltr">'+esc(x.ld.name)+'</span>'+(x.from?' ('+_('محسوب في ','counted under ')+esc(x.from)+')':''):'';
 /* "in charge of" line under the job title: taken from the section foremen on the distribution page */
-const SEC_DUTY=[[/^main factory$/i,'الإنتاج والتصنيع','Production & Manufacturing'],[/bracket|براكت/i,'البراكت','Bracket'],[/paint|دهان/i,'الدهانات','Painting'],[/laser|ليزر/i,'الليزر','Laser'],[/driver|سائق|سواق/i,'السواقين','Drivers']];
+const SEC_DUTY=[[/^main factory$/i,'الإنتاج والتصنيع','Production & Manufacturing'],[/^main factory new$/i,'الإنتاج في المصنع الجديد','Production, New Factory'],[/bracket|براكت/i,'البراكت','Bracket'],[/paint|دهان/i,'الدهانات','Painting'],[/laser|ليزر/i,'الليزر','Laser'],[/driver|سائق|سواق/i,'السواقين','Drivers']];
 /* duties that are not a section on the distribution page: Muhammed Shameej */
 const DUTY_OF={e001:['الدليفري والتحميل','Delivery & Loading']};
 const dutyName=g=>{const d=SEC_DUTY.find(x=>x[0].test(g.trim()));return d?_(d[1],d[2]):g};

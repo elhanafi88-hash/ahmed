@@ -2097,13 +2097,15 @@ function secGroupsOf(list){const J=e=>ISO_D.test(e.joinDate||'')?e.joinDate:'999
     ws.sort((a,b)=>g===M?PAY_MGMT.indexOf(a._k)-PAY_MGMT.indexOf(b._k):(b._k===lk)-(a._k===lk)||secRank(a)-secRank(b)||payHelp(a)-payHelp(b)||J(a).localeCompare(J(b))||String(a.name||'').localeCompare(String(b.name||'')));
     return [g===M?'mgmt':'wrk',label(g),ws,{ld,from:ld&&key(ld)!==g?label(key(ld)):''}]})}
 /* default split: every trade is a department of its own (management, fabricators, welders, helpers, machine operators, CNC…),
-   except that everybody in the Bracket section, whatever his trade, is one department */
-const BRK=/bracket|براكت/i,DEP_BRK=PAY_CNC+.25;
+   except that everybody in the Bracket section, whatever his trade, is one department,
+   and the foreman of the Painting section heads the painters even if his own trade is another one (e.g. engineer) */
+const BRK=/bracket|براكت/i,DEP_BRK=PAY_CNC+.25,PNT=/paint|دهان/i,DEP_PNT=PAY_TRADES.indexOf(3)+1;
 function depGroupsOf(list){const J=e=>ISO_D.test(e.joinDate||'')?e.joinDate:'9999',by=new Map();
-  const key=e=>{const g=payGrp(e);return g!==SITE_G&&g!==0&&BRK.test(e.section||'')?DEP_BRK:g};
+  const ps=Object.keys(leadsOf('section')).find(x=>PNT.test(x)),pl=ps?leadOf('section',ps):null;
+  const key=e=>{const g=payGrp(e);return g===SITE_G||g===0?g:BRK.test(e.section||'')?DEP_BRK:pl&&pl._k===e._k?DEP_PNT:g};
   for(const e of list){const g=key(e);if(!by.has(g))by.set(g,[]);by.get(g).push(e)}
   const label=g=>g===DEP_BRK?_('البراكت','Bracket'):payGrpName(g);
-  return [...by.keys()].sort((a,b)=>a-b).map(g=>{const ws=by.get(g),bs=g===DEP_BRK?ws[0].section:'',ld=bs?leadOf('section',bs):null,lk=ld?ld._k:'',in1=g===DEP_BRK||g===SITE_G;
+  return [...by.keys()].sort((a,b)=>a-b).map(g=>{const ws=by.get(g),bs=g===DEP_BRK?ws[0].section:'',ld=bs?leadOf('section',bs):g===DEP_PNT?pl:null,lk=ld?ld._k:'',in1=g===DEP_BRK||g===SITE_G;
     ws.sort((a,b)=>g===0?PAY_MGMT.indexOf(a._k)-PAY_MGMT.indexOf(b._k):(b._k===lk)-(a._k===lk)||(in1?secRank(a)-secRank(b):0)||payHelp(a)-payHelp(b)||J(a).localeCompare(J(b))||String(a.name||'').localeCompare(String(b.name||'')));
     return [g<3?'mgmt':'wrk',label(g),ws,{ld,from:ld&&key(ld)!==g?label(key(ld)):''}]})}
 const salGroupsOf=list=>salBySec()?secGroupsOf(list):depGroupsOf(list);

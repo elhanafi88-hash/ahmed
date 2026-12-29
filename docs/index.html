@@ -1770,7 +1770,7 @@ function wTradeH(d){d=String(d||'');if(!WHELP.test(d))return [wTrade(d),0];for(l
 function wTradeName(i){const t=WTRADES[i];return t?_(t[1],t[2]):_('باقي المهن','Other trades')}
 function grpWorkers(html){try{
  const nm={};for(const e of (S.emps||[])){if(e.name)nm[String(e.name).trim().toUpperCase()]=e.designation||''}
- const cat=wTrade,OT=WTRADES.length+1;
+ const cat=wTrade;
  const T=document.createElement('template');T.innerHTML=html;let ch=false;
  T.content.querySelectorAll('table').forEach(t=>{if(t.classList.contains('nogrp'))return;
   const hr=t.tHead&&t.tHead.rows[t.tHead.rows.length-1];const tb=t.tBodies[0];if(!hr||!tb)return;
@@ -1779,7 +1779,8 @@ function grpWorkers(html){try{
   const cols=[...hr.cells].reduce((s,c)=>s+(c.colSpan||1),0);
   tb.querySelectorAll('tr.grp-h').forEach(x=>x.remove());
   const rows=[...tb.rows];if(rows.length<2)return;
-  const info=rows.map((r,i)=>{let d=null;
+  const pg=rows.some(r=>r.dataset.pg),OT=pg?99:WTRADES.length+1,gName=pg?payGrpName:wTradeName;
+  const info=rows.map((r,i)=>{let d=null;if(pg)return {r,i,g:r.dataset.pg?+r.dataset.pg:OT};
    if(dc>=0&&r.cells.length===hr.cells.length)d=r.cells[dc].textContent.trim();
    else{for(const c of r.cells){const k=[c.querySelector('.nm,b'),c].map(x=>x&&x.textContent.trim().toUpperCase());for(const x of k){if(x&&nm[x]!==undefined){d=nm[x];break}}if(d!==null)break}}
    return {r,i,g:d===null?OT:cat(d)}});
@@ -1788,7 +1789,7 @@ function grpWorkers(html){try{
   info.sort((a,b)=>a.g-b.g||a.i-b.i);
   let last=-1,n=0;tb.innerHTML='';
   for(const x of info){
-   if(x.g<OT&&x.g!==last){const h=document.createElement('tr');h.className='grp-h';h.innerHTML='<td colspan="'+cols+'" style="background:#eef3fb;font-weight:700;padding:6px 10px;text-align:start">'+wTradeName(x.g)+' ('+info.filter(y=>y.g===x.g).length+')</td>';tb.appendChild(h)}
+   if(x.g<OT&&x.g!==last){const h=document.createElement('tr');h.className='grp-h';h.innerHTML='<td colspan="'+cols+'" style="background:#eef3fb;font-weight:700;padding:6px 10px;text-align:start">'+gName(x.g)+' ('+info.filter(y=>y.g===x.g).length+')</td>';tb.appendChild(h)}
    last=x.g;
    if(x.g<OT&&ni>=0&&x.r.cells[ni]&&/^\d+$/.test(x.r.cells[ni].textContent.trim()))x.r.cells[ni].textContent=++n;
    tb.appendChild(x.r)}
@@ -2036,7 +2037,15 @@ function attPayBlock(k,m,print){const p=attPay(k,m);if(!p)return '';const r2=x=>
    '</tbody></table><div style="margin-top:10px"><button class="btn pri" data-act="aesalpay" data-k="'+k+'">💵 '+_('صرف الراتب كاش من الصندوق','Pay salary in cash')+'</button></div></section>'}
 const monthName=m=>{const [y,mm]=m.split('-').map(Number);return new Date(y,mm-1,1).toLocaleDateString(LANG==='en'?'en-GB':'ar-EG',{month:'long',year:'numeric'})};
 /*SAL*/
-function salList(){const c=S.sal.cat;return jobGroups(S.emps.filter(e=>onPay(e)&&gOk(e)).filter(e=>e.status!=='Pending Joining'&&mIn(c,rcat(e))))}
+/* salary-sheet order: management by name (Ahmed Ali, Hany, Muhammed Shameej) → engineers → foremen → fabricators → welders → helpers → other trades.
+   Inside every group: longest-serving first; no joining date = end of the group. (The photo register and attendance keep their own order.) */
+const PAY_MGMT=['e004','e005','e001'],PAY_TRADES=[8,7,0,1,2,3,4,5,6];
+const payHelp=e=>wTradeH(e&&e.designation)[1];
+function payGrp(e){if(!e)return PAY_TRADES.length+1;if(PAY_MGMT.includes(e._k))return 0;const i=PAY_TRADES.indexOf(wTradeH(e.designation)[0]);return i<0?PAY_TRADES.length+1:i+1}
+const payGrpName=g=>g===0?_('الإدارة','Management'):g===1?_('المهندسين','Engineers'):wTradeName(PAY_TRADES[g-1]);
+function payGroupsOf(list){const J=e=>ISO_D.test(e.joinDate||'')?e.joinDate:'9999',by=new Map();for(const e of list){const g=payGrp(e);if(!by.has(g))by.set(g,[]);by.get(g).push(e)}
+  return [...by.keys()].sort((a,b)=>a-b).map(g=>[g<3?'mgmt':'wrk',payGrpName(g),by.get(g).sort((a,b)=>g===0?PAY_MGMT.indexOf(a._k)-PAY_MGMT.indexOf(b._k):payHelp(a)-payHelp(b)||J(a).localeCompare(J(b))||String(a.name||'').localeCompare(String(b.name||'')))])}
+function salList(){const c=S.sal.cat;return payGroupsOf(S.emps.filter(e=>onPay(e)&&gOk(e)).filter(e=>e.status!=='Pending Joining'&&mIn(c,rcat(e))))}
 function lastRaise(e){const r=(e.raises||[]).slice().sort((a,b)=>(b.d||'').localeCompare(a.d||'')||(b.at||0)-(a.at||0))[0];return r||null}
 function renderSalList(v,head){const G=salList();const all=G.flatMap(g=>g[2]);const T=all.reduce((s,e)=>s+totalOf(e),0);const noSal=all.filter(e=>!totalOf(e)).length;const sk=kfOf('sal');const G2=sk?G.map(([k,l,ws])=>[k,l,ws.filter(e=>!totalOf(e))]).filter(g=>g[2].length):G;
   v.innerHTML=head+'<div class="toolbar">'+catSel('salcat',S.sal.cat)+'<span class="sp" style="flex:1"></span><input type="month" id="salm" value="'+esc(S.sal.m||TODAY.slice(0,7))+'" aria-label="'+_('شهر الزيادة','Raise month')+'"><button class="btn pri" data-act="salmgmt" title="'+_('الراتب والزيادات السابقة وزيادة الشهر والإجمالي بعدها، ومجموع الزيادات بالشهور — من غير حضور أو إضافي','Salary, previous raises, the month\'s raise and the total after it, plus raise totals by month — no attendance or overtime')+'">📋 '+_('كشف الرواتب والزيادات للإدارة','Salaries & raises for management')+'</button><button class="btn" data-act="repsal">'+_('كشف الرواتب للطباعة','Print salary sheet')+'</button></div>'+
@@ -2079,7 +2088,7 @@ function repSalMgmt(m){const G=salMgmtRows(m);const all=G.flatMap(g=>g[2]);const
 function repSalaries(){const G=salList();let n=0,T=0;
   const body=G.map(([k,l,ws])=>{const st=ws.reduce((s,e)=>s+totalOf(e),0);T+=st;return '<tr class="grp"><td colspan="12"><b>'+esc(l)+'</b> <span>('+ws.length+')</span> <span class="rkt'+(k==='mgmt'?' emp':'')+'">'+kindLabel(k)+'</span></td></tr>'+ws.map(e=>{n++;const r=lastRaise(e);return '<tr><td>'+n+'</td><td class="tph">'+rAv(e,'tav sm')+'</td><td>'+rl(e.empId)+'</td><td class="en" style="font-weight:600">'+esc(e.name)+'</td><td class="en">'+rt(e.designation)+'</td><td>'+kindLabel(k)+'</td><td class="ltr">'+money(e.basic)+'</td><td class="ltr">'+money(e.housing)+'</td><td class="ltr">'+money(e.transport)+'</td><td class="ltr">'+money(e.otherAllow)+'</td><td class="ltr"><b>'+money(totalOf(e))+'</b></td><td>'+(r?'<span class="ltr" style="color:#1b7349">+'+money(r.amount)+'</span><br><span class="ltr" style="color:#8a96a3">'+dmy(r.d)+'</span>':'<span class="mu">—</span>')+'</td></tr>'}).join('')+'<tr class="sub-t"><td colspan="10" style="text-align:end">'+_('إجمالي ','Subtotal ')+esc(l)+'</td><td class="ltr"><b>'+money(st)+'</b></td><td></td></tr>'}).join('');
   return rShell(rHead(_('كشف رواتب العمال','Workers Salary Sheet'),esc(catName(S.sal.cat))+' · '+n+' '+_('عامل','workers')+' · '+_('المبالغ شهرية بالدرهم','Monthly amounts in AED'))+
-   '<table class="rtab slim"><thead><tr><th>#</th><th>'+_('الصورة','Photo')+'</th><th>'+_('رقم الموظف','Emp. ID')+'</th><th>'+_('الاسم','Name')+'</th><th>'+_('المهنة','Designation')+'</th><th>'+_('الصفة','Type')+'</th><th>'+_('الأساسي','Basic')+'</th><th>'+_('سكن','Housing')+'</th><th>'+_('مواصلات','Transport')+'</th><th>'+_('أخرى','Other')+'</th><th>'+_('الإجمالي','Total')+'</th><th>'+_('آخر زيادة','Last raise')+'</th></tr></thead><tbody>'+body+
+   '<table class="rtab slim nogrp"><thead><tr><th>#</th><th>'+_('الصورة','Photo')+'</th><th>'+_('رقم الموظف','Emp. ID')+'</th><th>'+_('الاسم','Name')+'</th><th>'+_('المهنة','Designation')+'</th><th>'+_('الصفة','Type')+'</th><th>'+_('الأساسي','Basic')+'</th><th>'+_('سكن','Housing')+'</th><th>'+_('مواصلات','Transport')+'</th><th>'+_('أخرى','Other')+'</th><th>'+_('الإجمالي','Total')+'</th><th>'+_('آخر زيادة','Last raise')+'</th></tr></thead><tbody>'+body+
    '<tr style="background:#13283C;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact"><td colspan="10" style="text-align:end;color:#fff"><b>'+_('الإجمالي العام','Grand total')+'</b></td><td class="ltr" style="color:#fff"><b>'+money(T)+'</b></td><td></td></tr></tbody></table>',false)}
 
 /* ---------- raise review (efficiency based) ---------- */
@@ -2182,7 +2191,7 @@ const onSite=e=>!!e&&e.status==='On Site';
 const onPay=e=>atFactory(e)||onSite(e);
 const curOrSite=e=>!!e&&(!INACTIVE.has(e.status)||onSite(e));
 const siteTag=e=>onSite(e)?' · '+_('موقع','Site')+(e.location&&e.location!=='Factory'?': '+tr('location',e.location):''):'';
-function payKeys(doc){const ord=new Map(jobGroups(S.emps).flatMap(g=>g[2]).map((e,i)=>[e._k,i]));return Object.keys(doc.rows||{}).filter(k=>onPay(byKey(k))&&gOk(byKey(k))).sort((a,b)=>(ord.has(a)?ord.get(a):1e6)-(ord.has(b)?ord.get(b):1e6)||(doc.rows[a].name||'').localeCompare(doc.rows[b].name||''))}
+function payKeys(doc){const ord=new Map(payGroupsOf(S.emps).flatMap(g=>g[2]).map((e,i)=>[e._k,i]));return Object.keys(doc.rows||{}).filter(k=>onPay(byKey(k))&&gOk(byKey(k))).sort((a,b)=>(ord.has(a)?ord.get(a):1e6)-(ord.has(b)?ord.get(b):1e6)||(doc.rows[a].name||'').localeCompare(doc.rows[b].name||''))}
 /* rows whose salary differs from the worker's current profile (the sheet keeps the salary from when it was made) */
 const payStale=doc=>{const end=dstr(doc.month||S.pay.month,monDays(doc.month||S.pay.month));return payKeys(doc).filter(k=>{const e=byKey(k),r=doc.rows[k];return e&&r&&!(e.raises||[]).some(x=>(x.d||'')>end)&&(Math.abs(num(r.basic)-num(e.basic))>0.004||Math.abs(num(r.allow)-allowOf(e))>0.004)})};
 const payDesig=(k,r)=>{const e=byKey(k);return ((e&&e.designation)||r.designation||'')};
@@ -2372,7 +2381,7 @@ function repPay(m){const doc=S.payroll[m];const all=payKeys(doc);const Z=()=>({n
   const LBL={main:[tl&&!multi?tl:_('إجمالي عمال الكشف','Sheet workers total'),''],site:[_('إجمالي عمال المواقع','On-site workers total'),L(PGL.site)],leave:[_('إجمالي عمال الإجازات','On-leave workers total'),L(PGL.leave)],nopay:[_('إجمالي بدون راتب','No-salary total'),L(PGL.nopay)]};
   let n0=0;const sec=g=>{const ks=PG.G[g];if(!ks.length)return '';const t=Z(),off=n0;n0+=ks.length;
     const rows=ks.map((k,i)=>{const r=doc.rows[k],c=payCalc(r),x=PG.I[k];t.n++;t.ms+=num(r.basic)+num(r.allow);t.b+=c.basicE;t.a+=c.allowE;t.ot+=c.ot;t.bo+=num(r.bonus);t.d+=num(r.deduct);t.ad+=num(r.adv);t.net+=c.net;const st=payStTxt(x,r);
-      const e=byKey(k)||{name:r.name};return '<tr><td>'+(off+i+1)+'</td><td class="tph">'+rAv(e,'tav sm')+'</td><td>'+rl(r.empId)+'</td><td class="en" style="font-weight:600">'+esc(r.name)+'</td><td class="en">'+rt(payDesig(k,r))+'</td><td class="ltr">'+money(num(r.basic)+num(r.allow))+'</td><td class="ltr">'+money(c.basicE)+'</td><td class="ltr">'+money(c.allowE)+'</td><td class="ltr">'+num(r.days)+'</td><td class="ltr">'+money(c.ot)+'</td><td class="ltr">'+money(r.bonus)+'</td><td class="ltr">'+money(r.deduct)+'</td><td class="ltr">'+money(r.adv)+'</td><td class="ltr"><b>'+money(c.net)+'</b></td><td class="pst'+(x.why?' nop':'')+'">'+(st?esc(st):'')+'</td><td style="width:22mm"></td></tr>'}).join('');
+      const e=byKey(k)||{name:r.name};return '<tr'+(g==='main'?' data-pg="'+payGrp(e)+'"':'')+'><td>'+(off+i+1)+'</td><td class="tph">'+rAv(e,'tav sm')+'</td><td>'+rl(r.empId)+'</td><td class="en" style="font-weight:600">'+esc(r.name)+'</td><td class="en">'+rt(payDesig(k,r))+'</td><td class="ltr">'+money(num(r.basic)+num(r.allow))+'</td><td class="ltr">'+money(c.basicE)+'</td><td class="ltr">'+money(c.allowE)+'</td><td class="ltr">'+num(r.days)+'</td><td class="ltr">'+money(c.ot)+'</td><td class="ltr">'+money(r.bonus)+'</td><td class="ltr">'+money(r.deduct)+'</td><td class="ltr">'+money(r.adv)+'</td><td class="ltr"><b>'+money(c.net)+'</b></td><td class="pst'+(x.why?' nop':'')+'">'+(st?esc(st):'')+'</td><td style="width:22mm"></td></tr>'}).join('');
     for(const f in t){tot[f]+=t[f];pt[f]+=t[f]}
     const sum='<tr class="psub"><td colspan="5"><b>'+(multi||g!=='main'||tl?LBL[g][0]:_('الإجمالي','Total'))+'</b></td><td class="ltr">'+money(t.ms)+'</td><td class="ltr">'+money(t.b)+'</td><td class="ltr">'+money(t.a)+'</td><td></td><td class="ltr">'+money(t.ot)+'</td><td class="ltr">'+money(t.bo)+'</td><td class="ltr">'+money(t.d)+'</td><td class="ltr">'+money(t.ad)+'</td><td class="ltr"><b>'+money(t.net)+'</b></td><td></td><td></td></tr>';
     return (g==='main'?'':'<div class="psec'+(g==='nopay'?' nop':g==='leave'?' lv':'')+'">'+LBL[g][1]+' <span>('+ks.length+')</span></div>')+'<table class="rtab slim ptab'+(g==='main'?'':' nogrp')+'">'+th+'<tbody>'+rows+sum+'</tbody></table>'};

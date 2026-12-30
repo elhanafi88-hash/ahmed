@@ -2022,6 +2022,8 @@ const distDepName=g=>{const d=DIST_DEPS.find(x=>x[0]===g);return d?_(d[1],d[2]):
 function distSen(){const est={};let last='0000';for(const e of S.emps.filter(e=>num(e.sn)).sort((a,b)=>num(a.sn)-num(b.sn))){if(ISO_D.test(e.joinDate||''))last=e.joinDate;else est[e._k]=last}
   const jd=e=>ISO_D.test(e.joinDate||'')?e.joinDate:(est[e._k]||'9999'),dp=e=>e.distPos==='top'?-1:e.distPos==='bottom'?1:0;
   return (a,b)=>dp(a)-dp(b)||(jd(a)<jd(b)?-1:jd(a)>jd(b)?1:0)||(num(a.sn)||1e9)-(num(b.sn)||1e9)||a.name.localeCompare(b.name)}
+/* المساعدين العموم بيتقسموا حسب السكشن (بترتيب السكاشن في الإعدادات، وغير الموزع آخرهم) عشان مايبقوش داخلين في بعض */
+const distSecIx=e=>{const i=(S.lists.sections||[]).indexOf(e.section||'');return i>=0?i:e.section?900:999},bySecIx=(a,b)=>distSecIx(a)-distSecIx(b)||String(a.section||'').localeCompare(String(b.section||''));
 /* صفة اللي على راس السكشن: المهندس "مسؤول قسم" مش فورمن (زي أتريش وراميش)، والباقي فورمن */
 const ldEng=e=>/engineer|مهندس/i.test((e&&e.designation)||''),ldT=e=>ldEng(e)?_('مسؤول القسم','In charge'):_('فورمن','Foreman'),ldThe=e=>ldEng(e)?_('مسؤول القسم','In charge'):_('الفورمن','Foreman');
 function leadsOf(by){return ((S.lists.leads||{})[by])||{}}
@@ -2033,7 +2035,7 @@ function fillDist(){const b=$('#dboard');if(!b)return;const by=S.dist.by,q=S.dis
   $('#dcount').textContent=list.length+' '+_('عامل','workers');
   b.innerHTML=[DIST_M,...groups,''].map(g=>{const isM=g===DIST_M,ws=list.filter(e=>distKey(e,by)===g);if((g===''||isM)&&!ws.length)return '';
     if(by==='designation'&&!ws.length&&vact().some(e=>isDM(e)&&e.designation===g))return '';
-    if(isM)ws.sort(byDM);else if(isDep)ws.sort((a,b)=>wTradeE(a)[1]-wTradeE(b)[1]||sen(a,b));
+    if(isM)ws.sort(byDM);else if(isDep)ws.sort((a,b)=>(g==='hlp'?bySecIx(a,b):0)||wTradeE(a)[1]-wTradeE(b)[1]||sen(a,b));
     const canLead=g&&!isM&&by==='section',ld=canLead?leadOf(by,g):null,lk=ld?ld._k:'';
     if(ld)ws.sort((a,b)=>(b._k===lk)-(a._k===lk));
     const leadOn=e=>by==='designation'?[]:Object.entries(leadsOf('section')).filter(([gg,kk])=>kk===e._k&&(isDep||groups.includes(gg))).map(([gg])=>gg);
@@ -2439,7 +2441,9 @@ function repDist(){const by=S.dist.by,isDep=by==='department',groups=distGroups(
     if(ld)body+=row(ld,'★','ld');
     if(g===DIST_M)body+=ws.sort(byDM).map(e=>row(e,++no)).join('');
     else if(by==='designation'){body+=ws.slice().sort(sen).map(e=>row(e,++no)).join('')}
-    else if(isDep){const hp=e=>g==='hlp'?0:wTradeE(e)[1],A=ws.filter(e=>!hp(e)).sort(sen),H=ws.filter(hp).sort(sen),two=A.length&&H.length;
+    else if(g==='hlp'&&isDep){const m=new Map();for(const e of ws.slice().sort((a,b)=>bySecIx(a,b)||sen(a,b))){const k=e.section||'';if(!m.has(k))m.set(k,[]);m.get(k).push(e)}
+      for(const [k,rs] of m){if(m.size>1)body+=sub(k?_('مساعدين ','Helpers · ')+'<bdi>'+esc(k)+'</bdi>':_('غير موزع','Unassigned'),rs.length,1);body+=rs.map(e=>row(e,++no)).join('')}}
+    else if(isDep){const hp=e=>wTradeE(e)[1],A=ws.filter(e=>!hp(e)).sort(sen),H=ws.filter(hp).sort(sen),two=A.length&&H.length;
       if(two)body+=sub(gName(g),A.length,1);body+=A.map(e=>row(e,++no)).join('');
       if(H.length)body+=(two?sub(_('المساعدين','Helpers'),H.length,1):'')+H.map(e=>row(e,++no,'hp')).join('')}
     else{const ms=ws.filter(isM).sort((a,b)=>mo(a)-mo(b)||sen(a,b));

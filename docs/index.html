@@ -2018,7 +2018,8 @@ const DIST_SEC=()=>({brk:BRK,pnt:PNT}),distDep=e=>Object.keys(DIST_SEC()).find(d
 /* مهنة العامل جوه القسم ده، والمساعدين كلهم مع بعض آخر القسم */
 const distSub=e=>wTradeE(e)[1]?'hlp':distTrd(e),distSubIx=e=>DIST_DEPS.findIndex(d=>d[0]===distSub(e));
 function distSecLead(d){const rx=DIST_SEC()[d],g=rx&&Object.keys(leadsOf('section')).find(x=>rx.test(x));return g?leadOf('section',g):null}
-function distTrd(e){const [t,h]=wTradeE(e),d=DIST_TR[t]||'oth';return d==='opr'&&RX_CNC.test([e.designation,h?e.department:'',h?e.section:''].join(' '))?'cnc':d}
+/* المساعد العام (Helper بس) اللي قسمه اللحام بيفضل مع المساعدين مش تحت اللحامين */
+function distTrd(e){const [t,h]=wTradeE(e),d=DIST_TR[t]||'oth';if(d==='wld'&&h&&DIST_TR[wTradeH(e.designation)[0]]==='hlp')return 'hlp';return d==='opr'&&RX_CNC.test([e.designation,h?e.department:'',h?e.section:''].join(' '))?'cnc':d}
 /* القسم اللي مافيهوش حد مابيظهرش */
 function distDeps(){const has=new Set(vact().filter(e=>!isDM(e)).map(distDep));return DIST_DEPS.map(d=>d[0]).filter(d=>has.has(d))}
 const distDepName=g=>{const d=DIST_DEPS.find(x=>x[0]===g);return d?_(d[1],d[2]):g};
@@ -2040,7 +2041,7 @@ function fillDist(){const b=$('#dboard');if(!b)return;const by=S.dist.by,q=S.dis
   $('#dcount').textContent=list.length+' '+_('عامل','workers');
   b.innerHTML=[DIST_M,...groups,''].map(g=>{const isM=g===DIST_M,ws=list.filter(e=>distKey(e,by)===g);if((g===''||isM)&&!ws.length)return '';
     if(by==='designation'&&!ws.length&&vact().some(e=>isDM(e)&&e.designation===g))return '';
-    if(isM)ws.sort(byDM);else if(isDep)ws.sort((a,b)=>(g==='hlp'?bySecIx(a,b):DIST_SEC()[g]?(b._k===bk(g))-(a._k===bk(g))||distSubIx(a)-distSubIx(b):0)||wTradeE(a)[1]-wTradeE(b)[1]||sen(a,b));
+    if(isM)ws.sort(byDM);else if(isDep)ws.sort((a,b)=>(g==='hlp'?bySecIx(a,b):DIST_SEC()[g]?(b._k===bk(g))-(a._k===bk(g))||distSubIx(a)-distSubIx(b):0)||(g==='hlp'?0:wTradeE(a)[1]-wTradeE(b)[1])||sen(a,b));
     const canLead=g&&!isM&&by==='section',ld=canLead?leadOf(by,g):null,lk=ld?ld._k:'';
     if(ld)ws.sort((a,b)=>(b._k===lk)-(a._k===lk));
     const leadOn=e=>by==='designation'?[]:Object.entries(leadsOf('section')).filter(([gg,kk])=>kk===e._k&&(isDep||groups.includes(gg))).map(([gg])=>gg);

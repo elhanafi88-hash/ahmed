@@ -2003,7 +2003,7 @@ function renderDist(v){const d=S.dist;
   v.innerHTML='<div class="head"><h2>'+_('توزيع العمال','Workforce distribution')+'</h2><span class="count" id="dcount"></span><span class="sp"></span><button class="btn" data-act="repdist">'+_('تقرير للطباعة','Print report')+'</button></div>'+
   '<div class="toolbar"><div class="seg" role="group"><button class="'+(d.by==='designation'?'on':'')+'" data-act="distby" data-v="designation">'+_('حسب الوظيفة','By job title')+'</button><button class="'+(d.by==='department'?'on':'')+'" data-act="distby" data-v="department">'+_('حسب القسم','By department')+'</button><button class="'+(d.by==='section'?'on':'')+'" data-act="distby" data-v="section">'+_('حسب السكشن','By section')+'</button></div>'+
   '<input type="search" id="dq" placeholder="'+_('ابحث بالاسم أو الرقم أو المهنة','Search name, ID or designation')+'" value="'+esc(d.q)+'">'+
-  (d.by==='section'&&!(S.lists.sections||[]).length?'<span class="muted">'+_('أضف أسماء السكاشن من الإعدادات أولاً.','Add section names in Settings first.')+'</span>':'')+(d.by==='department'?'<span class="muted">'+_('القسم بيتحدد من وظيفة العامل، والبراكت من السكشن. للنقل غيّر الوظيفة أو السكشن من ملف العامل.','The department follows the job title, and Bracket follows the section. To move a worker, change his job title or section in his file.')+'</span>':'')+'</div>'+
+  (d.by==='section'&&!(S.lists.sections||[]).length?'<span class="muted">'+_('أضف أسماء السكاشن من الإعدادات أولاً.','Add section names in Settings first.')+'</span>':'')+(d.by==='department'?'<span class="muted">'+_('القسم بيتحدد من وظيفة العامل، والبراكت والدهانين من السكشن. للنقل غيّر الوظيفة أو السكشن من ملف العامل.','The department follows the job title, while Bracket and Painting follow the section. To move a worker, change his job title or section in his file.')+'</span>':'')+'</div>'+
   '<div class="board" id="dboard"></div>';fillDist()}
 function distGroups(){const by=S.dist.by;if(by==='designation'){const out=[];for(const g of jobGroups(vact()))for(const e of g[2]){const v=e.designation||'';if(v&&!out.includes(v))out.push(v)}return out}if(by==='department')return distDeps();const base=[...(S.lists.sections||[])];for(const e of S.emps)if(e.section&&!base.includes(e.section))base.push(e.section);return base}
 /* الإدارة قسم لوحده ودايماً أول واحد في التوزيع (الشاشة والكشف المطبوع)، بنفس أسماء وترتيب كشف الرواتب */
@@ -2013,12 +2013,14 @@ const DIST_M='\u0001mgmt',isDM=e=>!!e&&PAY_MGMT.includes(e._k),distKey=(e,by)=>i
 const DIST_DEPS=[['eng','المهندسين','Engineers'],['fmn','الفورمن','Foremen'],['fab','الفبريكيتور','Fabricators'],['wld','اللحامين','Welders'],['opr','مشغلين الماكينات','Machine operators'],['cnc','مشغلين CNC','CNC operators'],['brk','البراكت','Bracket'],['pnt','الدهانين','Painters'],['drv','السواقين','Drivers'],['hlp','المساعدين','Helpers'],['oth','باقي المهن','Other trades']];
 /* أرقام المهن بترتيب WTRADES */
 const DIST_TR=['fab','wld','hlp','pnt','fab','opr','drv','fmn','eng'],RX_CNC=/cnc|سي\s*[إا]ن\s*سي/i;
-/* البراكت قسم لوحده: كل اللي في سكشن البراكت مع بعض مهما كانت مهنتهم (زي كشف الرواتب)، والمسؤول أولهم */
-const distDep=e=>BRK.test(e.section||'')?'brk':distTrd(e),distTrdIx=e=>DIST_DEPS.findIndex(d=>d[0]===distTrd(e));
-function distBrkLead(){const g=Object.keys(leadsOf('section')).find(x=>BRK.test(x));return g?leadOf('section',g):null}
+/* البراكت والدهانين كل واحد قسم لوحده: كل اللي في السكشن مع بعض مهما كانت مهنتهم، والمسؤول أولهم (أتريش للبراكت وراميش للدهانين) */
+const DIST_SEC=()=>({brk:BRK,pnt:PNT}),distDep=e=>Object.keys(DIST_SEC()).find(d=>DIST_SEC()[d].test(e.section||''))||distTrd(e);
+/* مهنة العامل جوه القسم ده، والمساعدين كلهم مع بعض آخر القسم */
+const distSub=e=>wTradeE(e)[1]?'hlp':distTrd(e),distSubIx=e=>DIST_DEPS.findIndex(d=>d[0]===distSub(e));
+function distSecLead(d){const rx=DIST_SEC()[d],g=rx&&Object.keys(leadsOf('section')).find(x=>rx.test(x));return g?leadOf('section',g):null}
 function distTrd(e){const [t,h]=wTradeE(e),d=DIST_TR[t]||'oth';return d==='opr'&&RX_CNC.test([e.designation,h?e.department:'',h?e.section:''].join(' '))?'cnc':d}
-/* الأقسام الأساسية بتظهر دايماً، و"البراكت" و"المساعدين" و"باقي المهن" بس لو فيهم حد */
-function distDeps(){const has=new Set(vact().filter(e=>!isDM(e)).map(distDep));return DIST_DEPS.map(d=>d[0]).filter(d=>!['brk','hlp','oth'].includes(d)||has.has(d))}
+/* القسم اللي مافيهوش حد مابيظهرش */
+function distDeps(){const has=new Set(vact().filter(e=>!isDM(e)).map(distDep));return DIST_DEPS.map(d=>d[0]).filter(d=>has.has(d))}
 const distDepName=g=>{const d=DIST_DEPS.find(x=>x[0]===g);return d?_(d[1],d[2]):g};
 /* الترتيب بالأقدمية: الأقدم في الشركة الأول (تاريخ الانضمام)
    العمال القدام اللي مالهمش تاريخ انضمام بياخدوا تاريخ آخر عامل متسجل قبلهم في السجل (بالرقم المسلسل)، فيفضلوا في مكانهم الطبيعي ومش بيتأخروا لآخر القايمة */
@@ -2034,11 +2036,11 @@ function leadOf(by,g){const k=leadsOf(by)[g];const e=k&&byKey(k);return e&&!INAC
 async function setLead(by,g,k){if(!canWrite())return;const Ls=JSON.parse(JSON.stringify(S.lists));Ls.leads=Ls.leads||{};const m=Ls.leads[by]||{};if(k)m[g]=k;else delete m[g];Ls.leads[by]=m;try{await S.db.doc('config/lists').set(Ls);S.lists=Ls;const e=k&&byKey(k);toast(e?e.name+' ← '+(ldEng(e)?_('مسؤول قسم ','In charge of '):_('فورمن ','Foreman of '))+g:_('اتشال المسؤول','Removed'));fillDist()}catch(err){toast(ERRSAVE())}}
 function fillDist(){const b=$('#dboard');if(!b)return;const by=S.dist.by,q=S.dist.q.trim().toLowerCase();
   const list=vact().filter(e=>!q||[e.name,e.empId,e.designation].join(' ').toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
-  const groups=distGroups(),isDep=by==='department',sen=isDep?distSen():null,bk=isDep?(distBrkLead()||{})._k:'',gNm=g=>isDep?distDepName(g):g;
+  const groups=distGroups(),isDep=by==='department',sen=isDep?distSen():null,bk=g=>(distSecLead(g)||{})._k,gNm=g=>isDep?distDepName(g):g;
   $('#dcount').textContent=list.length+' '+_('عامل','workers');
   b.innerHTML=[DIST_M,...groups,''].map(g=>{const isM=g===DIST_M,ws=list.filter(e=>distKey(e,by)===g);if((g===''||isM)&&!ws.length)return '';
     if(by==='designation'&&!ws.length&&vact().some(e=>isDM(e)&&e.designation===g))return '';
-    if(isM)ws.sort(byDM);else if(isDep)ws.sort((a,b)=>(g==='hlp'?bySecIx(a,b):g==='brk'?(b._k===bk)-(a._k===bk)||distTrdIx(a)-distTrdIx(b):0)||wTradeE(a)[1]-wTradeE(b)[1]||sen(a,b));
+    if(isM)ws.sort(byDM);else if(isDep)ws.sort((a,b)=>(g==='hlp'?bySecIx(a,b):DIST_SEC()[g]?(b._k===bk(g))-(a._k===bk(g))||distSubIx(a)-distSubIx(b):0)||wTradeE(a)[1]-wTradeE(b)[1]||sen(a,b));
     const canLead=g&&!isM&&by==='section',ld=canLead?leadOf(by,g):null,lk=ld?ld._k:'';
     if(ld)ws.sort((a,b)=>(b._k===lk)-(a._k===lk));
     const leadOn=e=>by==='designation'?[]:Object.entries(leadsOf('section')).filter(([gg,kk])=>kk===e._k&&(isDep||groups.includes(gg))).map(([gg])=>gg);
@@ -2428,7 +2430,7 @@ function repDist(){const by=S.dist.by,isDep=by==='department',groups=distGroups(
   const mo=e=>{const i=MGMT_ORDER.findIndex(r=>r.test(e.designation||''));return i<0?9:i},isM=e=>rcat(e)==='mgmt';
   const sen=distSen();
   const lds={},mLds={};if(by==='section')for(const g of groups){const ld=leadOf(by,g);if(ld)(isDM(ld)?mLds:lds)[g]=ld}
-  if(isDep){const ld=distBrkLead();if(ld&&groups.includes('brk'))(isDM(ld)?mLds:lds).brk=ld}
+  if(isDep)for(const g of Object.keys(DIST_SEC())){const ld=distSecLead(g);if(ld&&groups.includes(g))(isDM(ld)?mLds:lds)[g]=ld}
   const ledK=new Set(Object.values(lds).map(e=>e._k));
   const rowsOf=g=>{const ld=lds[g],ws=list.filter(e=>distKey(e,by)===g&&!ledK.has(e._k));return {ld,ws,n:ws.length+(ld?1:0)}};
   const mShare=g=>{const r=rowsOf(g);return r.n?(r.ws.filter(isM).length+(r.ld&&isM(r.ld)?1:0))/r.n:0};
@@ -2447,8 +2449,8 @@ function repDist(){const by=S.dist.by,isDep=by==='department',groups=distGroups(
     else if(by==='designation'){body+=ws.slice().sort(sen).map(e=>row(e,++no)).join('')}
     else if(g==='hlp'&&isDep){const m=new Map();for(const e of ws.slice().sort((a,b)=>bySecIx(a,b)||sen(a,b))){const k=e.section||'';if(!m.has(k))m.set(k,[]);m.get(k).push(e)}
       for(const [k,rs] of m){if(m.size>1)body+=sub(k?_('مساعدين ','Helpers · ')+'<bdi>'+esc(k)+'</bdi>':_('غير موزع','Unassigned'),rs.length,1);body+=rs.map(e=>row(e,++no)).join('')}}
-    else if(g==='brk'&&isDep){const m=new Map();for(const e of ws.slice().sort((a,b)=>distTrdIx(a)-distTrdIx(b)||wTradeE(a)[1]-wTradeE(b)[1]||sen(a,b))){const k=distTrd(e);if(!m.has(k))m.set(k,[]);m.get(k).push(e)}
-      for(const [k,rs] of m){if(m.size>1)body+=sub(distDepName(k),rs.length,1);body+=rs.map(e=>row(e,++no,k!=='hlp'&&wTradeE(e)[1]?'hp':'')).join('')}}
+    else if(isDep&&DIST_SEC()[g]){const m=new Map();for(const e of ws.slice().sort((a,b)=>distSubIx(a)-distSubIx(b)||sen(a,b))){const k=distSub(e);if(!m.has(k))m.set(k,[]);m.get(k).push(e)}
+      for(const [k,rs] of m){if(m.size>1)body+=sub(distDepName(k),rs.length,1);body+=rs.map(e=>row(e,++no)).join('')}}
     else if(isDep){const hp=e=>wTradeE(e)[1],A=ws.filter(e=>!hp(e)).sort(sen),H=ws.filter(hp).sort(sen),two=A.length&&H.length;
       if(two)body+=sub(gName(g),A.length,1);body+=A.map(e=>row(e,++no)).join('');
       if(H.length)body+=(two?sub(_('المساعدين','Helpers'),H.length,1):'')+H.map(e=>row(e,++no,'hp')).join('')}

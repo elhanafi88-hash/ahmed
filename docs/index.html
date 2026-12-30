@@ -2083,7 +2083,9 @@ function attRange(k,m,from,to){const e=byKey(k);let bad=0,ot=0,out=0,wk=0;for(le
   const len=to-from+1;return{days:svcDays(Math.min(30,len),out,len-out,bad,wk,!!e&&isSup(e)),ot:Math.round(ot*10)/10}}
 function salDesc(c){const dd=num(c.salDays),ot=num(c.salOT),mn=c.salM?new Date(+c.salM.slice(0,4),+c.salM.slice(5,7)-1,1).toLocaleDateString('en-GB',{month:'long',year:'numeric'}):'';
   const rng=c.salF&&c.salU?' from '+dmy(c.salF)+' to '+dmy(c.salU):c.salF?' from '+dmy(c.salF):c.salU?' up to '+dmy(c.salU):'';
-  return (rng?'Salary entitlement for '+hfmt(dd)+' days worked'+rng:'Salary for '+mn+' · '+hfmt(dd)+' days')+(ot?' + '+hfmt(ot)+' OT hours':'')}
+  return (rng?'Salary entitlement for '+(mn?mn+' · ':'')+hfmt(dd)+' days worked'+rng:'Salary for '+mn+(dd?' · '+hfmt(dd)+' days':''))+(ot?' + '+hfmt(ot)+' OT hours':'')}
+/* true when the text is the automatic salary wording (safe to rewrite when the month changes) */
+const isSalDesc=t=>/^Salary (for [A-Z][a-z]+ \d{4}( · [\d.]+ days)?|entitlement for ([A-Z][a-z]+ \d{4} · )?[\d.]+ days worked( (from|to|up to) [\d\/.-]+)+)( \+ [\d.]+ OT hours)?$/.test(t);
 function salPaidIn(k,m){return S.cash.filter(c=>c.empKey===k&&c.type==='Salary Payment'&&c.salM===m).reduce((s,c)=>s+num(c.amt),0)}
 function salCalc(k,m,days,otH){const p=attPay(k,m);if(!p)return null;const r={...p,days,otH};const c=payCalc(r);return{...r,...c,rate:p.rate}}
 function attPayBlock(k,m,print){const p=attPay(k,m);if(!p)return '';const r2=x=>money(Math.round(x*100)/100);
@@ -3749,7 +3751,7 @@ function openCash(ck,pre){const c=ck?S.cash.find(x=>x._k===ck):{d:TODAY,type:'Fa
     '<div id="c_scalc" style="font-size:12.5px;margin-top:6px"></div></div>'+
    '<label class="full">'+_('أو اسم المستلم / الجهة','Or payee / source name')+'<input type="text" id="c_p" dir="auto" value="'+esc(c.party||'')+'" placeholder="'+_('مثلاً: محل العدد – Al Noor Hardware','e.g. Al Noor Hardware')+'"></label>'+
    '<label class="full">'+_('رقم هوية / موبايل المستلم (لو مش عامل)','Receiver ID / mobile (if not a worker)')+'<input type="text" id="c_id" dir="ltr" value="'+esc(c.pid||'')+'"></label>'+
-   '<label class="full">'+_('البيان','Description')+'<input type="text" id="c_s" dir="auto" value="'+esc(c.desc||'')+'" placeholder="'+_('مثلاً: شراء أسلاك لحام','e.g. Welding wire purchase')+'"></label>'+
+   '<label class="full">'+_('البيان','Description')+'<input type="text" id="c_s" dir="auto" autocomplete="off" value="'+esc(c.desc||'')+'" placeholder="'+_('مثلاً: شراء أسلاك لحام','e.g. Welding wire purchase')+'"></label>'+
    '<label class="full">'+_('ملاحظات','Notes')+'<input type="text" id="c_n" dir="auto" value="'+esc(c.notes||'')+'"></label>'+
    (S.assets?'<label class="full">'+_('إرفاق الفاتورة (PDF أو صورة)','Attach bill (PDF or image)')+(c.file?' · <a class="flink" href="'+esc(fileUrl(c.file.id))+'" target="_blank" rel="noopener">'+esc(c.file.n||_('المرفق الحالي','current'))+'</a>':'')+'<input type="file" id="c_f" accept="application/pdf,image/*" class="field"></label>':'')+
    '</div><div class="note" id="c_hint" hidden></div><div class="err" id="cerr"></div></div><div class="m-f"><button type="submit" class="btn pri" data-print="1">'+_('حفظ وطباعة السند','Save & print voucher')+'</button><button type="submit" class="btn">'+_('حفظ','Save')+'</button><button type="button" class="btn" data-act="mclose">'+_('إلغاء','Cancel')+'</button></div></form>');
@@ -3759,9 +3761,14 @@ function openCash(ck,pre){const c=ck?S.cash.find(x=>x._k===ck):{d:TODAY,type:'Fa
     if(fromAtt){if(ranged){const a=fv&&fv.slice(0,7)===m?+fv.slice(8):1,b=uv&&uv.slice(0,7)===m?+uv.slice(8):monDays(m);const rg=attRange(k,m,a,b);$('#c_sd').value=rg.days;$('#c_so').value=hfmt(rg.ot)}else{const t=attRowTot(k,m);$('#c_sd').value=attPay(k,m).days;$('#c_so').value=hfmt(t.otAll)}}
     const r=salCalc(k,m,num($('#c_sd').value),num($('#c_so').value));if(!r)return;const paid=salPaidIn(k,m)-(ck&&c.salM===m&&c.empKey===k?num(c.amt):0);const due=Math.max(0,Math.round((r.net-paid)*100)/100);
     out.innerHTML=_('المطلوب صرفه: ','to pay: ')+'<b id="c_due" style="color:var(--ok)">'+money(salAuto?due:num($('#c_a').value))+'</b>';
-    if(salAuto){$('#c_a').value=due;$('#c_s').value=salDesc({salM:m,salF:fv,salU:uv,salDays:$('#c_sd').value,salOT:$('#c_so').value})}};
-  for(const id of ['#c_e','#c_sm','#c_sf','#c_su'])$(id).addEventListener('change',()=>salFill(true));for(const id of ['#c_sd','#c_so'])$(id).addEventListener('input',()=>salFill(false));$('#c_t').addEventListener('change',()=>salFill(true));$('#c_a').addEventListener('input',()=>{salAuto=false;const d=$('#c_due');if(d)d.textContent=money(num($('#c_a').value))});
-  if(c.type==='Salary Payment')salFill(!ck);
+    if(salAuto)$('#c_a').value=due};
+  /* the description always follows the chosen month, even with no worker yet or a typed amount; wording typed by hand is kept, only its month name moves */
+  const mnEn=m=>m?new Date(+m.slice(0,4),+m.slice(5,7)-1,1).toLocaleDateString('en-GB',{month:'long',year:'numeric'}):'';let descM=$('#c_sm').value;
+  const descFill=()=>{const el=$('#c_s'),t=el.value.trim(),m=$('#c_sm').value;if($('#c_t').value!=='Salary Payment'){if(isSalDesc(t))el.value='';return}if(!m)return;
+    if(!t||isSalDesc(t))el.value=salDesc({salM:m,salF:$('#c_sf').value,salU:$('#c_su').value,salDays:$('#c_sd').value,salOT:$('#c_so').value});else if(descM&&descM!==m)el.value=el.value.split(mnEn(descM)).join(mnEn(m));descM=m};
+  $('#c_sm').addEventListener('change',()=>{const m=$('#c_sm').value;if(m)for(const id of ['#c_sf','#c_su'])if($(id).value&&$(id).value.slice(0,7)!==m)$(id).value=''});
+  for(const id of ['#c_e','#c_sm','#c_sf','#c_su'])$(id).addEventListener('change',()=>{salFill(true);descFill()});for(const id of ['#c_sd','#c_so'])$(id).addEventListener('input',()=>{salFill(false);descFill()});$('#c_t').addEventListener('change',()=>{salFill(true);descFill()});$('#c_a').addEventListener('input',()=>{salAuto=false;const d=$('#c_due');if(d)d.textContent=money(num($('#c_a').value))});
+  if(c.type==='Salary Payment'){salFill(!ck);if(!ck)descFill()}
   const hint=()=>{const h=$('#c_hint'),ty=$('#c_t').value;h.hidden=ty!=='Worker Advance'&&ty!=='Cash Advance';h.textContent=ty==='Worker Advance'?_('السلفة هتتخصم لوحدها من كشف مرتبات الشهر اللي قبله في خانة "سلف". اطبع الإيصال وخلي العامل يمضي عليه.','The advance is deducted automatically in the previous month\'s payroll ("Advances"). Print the receipt and have the worker sign it.'):_('اختار العامل أو اكتب اسم المستلم، واطبع الإيصال عشان يمضي عليه.','Choose the worker or type the receiver\'s name, then print the receipt for signature.')};hint();$('#c_t').addEventListener('change',hint);
   let cExtra=cEmpKeys(c).slice(1);
   const chips=()=>{const main=$('#c_e').value;cExtra=cExtra.filter((k,i,a)=>k&&k!==main&&a.indexOf(k)===i&&byKey(k));$('#c_chips').innerHTML=cExtra.map(k=>{const x=byKey(k);return '<span class="pill info" style="display:inline-flex;gap:6px;align-items:center">'+esc(x.name)+(x.empId?' · '+esc(x.empId):'')+' <button type="button" class="btn sm" data-rmx="'+k+'" style="padding:0 6px;min-height:0" aria-label="'+_('شيل','Remove')+'">✕</button></span>'}).join('')+(cExtra.length?'<span class="muted" style="font-size:12px;align-self:center">'+_('الإجمالي ','Total ')+(cExtra.length+($('#c_e').value?1:0))+' '+_('عمال','workers')+'</span>':'')};
